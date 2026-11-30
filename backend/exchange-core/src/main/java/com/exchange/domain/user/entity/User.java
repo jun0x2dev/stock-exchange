@@ -43,9 +43,4 @@ public class User {
 		user.role = role;
 		return user;
 	}
-
-	/** 로그인 실패로 잠긴 상태인지 확인한다. */
-	public boolean isLocked(Instant now) {
-		return lockedUntil != null && lockedUntil.isAfter(now);
-	}
 }

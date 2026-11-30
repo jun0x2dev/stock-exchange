@@ -1,6 +1,5 @@
 package com.exchange.domain.user.dto;
 
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -22,17 +21,17 @@ public final class LoginUser implements UserDetails, CredentialsContainer {
 	private String passwordHash;
 
 	// 엔티티에서 필요한 값만 옮긴다.
-	private LoginUser(User user) {
+	private LoginUser(User user, boolean locked) {
 		this.userId = user.getUserId();
 		this.loginId = user.getLoginId();
 		this.role = user.getRole();
-		this.locked = user.isLocked(Instant.now());
+		this.locked = locked;
 		this.passwordHash = user.getPasswordHash();
 	}
 
-	/** 사용자 엔티티에서 만든다. */
-	public static LoginUser from(User user) {
-		return new LoginUser(user);
+	/** 사용자 엔티티와 DB 시계로 판단한 잠금 여부로 만든다. */
+	public static LoginUser of(User user, boolean locked) {
+		return new LoginUser(user, locked);
 	}
 
 	/** 사용자 ID. */

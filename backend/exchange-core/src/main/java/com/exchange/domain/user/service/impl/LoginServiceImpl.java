@@ -30,7 +30,7 @@ public class LoginServiceImpl implements LoginService {
 	@Override
 	public UserDetails loadUserByUsername(String loginId) {
 		return userRepository.findByLoginId(loginId)
-			.map(LoginUser::from)
+			.map(user -> LoginUser.of(user, userRepository.isLocked(user.getUserId())))
 			.orElseThrow(() -> new UsernameNotFoundException("사용자를 찾을 수 없습니다."));
 	}
 

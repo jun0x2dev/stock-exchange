@@ -14,6 +14,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	/** 로그인 아이디로 찾는다. */
 	Optional<User> findByLoginId(String loginId);
 
+	/** 잠겨 있는지 DB 시계로 판단한다. 잠금 시각도 DB 시계로 기록하므로 앱 서버의 시계가 어긋나도 잠금 시간이 같다. */
+	@Query("SELECT COUNT(u) > 0 FROM User u WHERE u.userId = :userId AND u.lockedUntil > CURRENT_TIMESTAMP")
+	boolean isLocked(long userId);
+
 	/** 실패 횟수를 올리고, 한도에 닿으면 잠근다. 동시에 실패해도 누락되지 않도록 한 번의 UPDATE로 처리한다. */
 	@Modifying
 	@Query(nativeQuery = true, value = """
