@@ -74,6 +74,19 @@ exchange:
       max-fill-percent: 10
       fake-to-real: 5
       min-depth-share-percent: 50
+    # 통정매매: 최근 lookback 동안 서로 다른 두 계좌가 같은 수량의 반대 주문을 max-gap 안에 내
+    # 그 둘끼리 통째로 체결된 일이 min-matches번 이상이면 경보한다.
+    matched:
+      lookback-minutes: 10
+      max-gap-seconds: 3
+      min-matches: 3
+    # 비정상 로그인: 한 IP의 최근 실패가 min-accounts-per-ip개 계정 이상이거나 max-failures-per-ip번 이상,
+    # 또는 같은 계정에 failures-before-success번 이상 실패한 직후의 성공을 경보한다.
+    login:
+      lookback-minutes: 10
+      min-accounts-per-ip: 3
+      max-failures-per-ip: 20
+      failures-before-success: 3
   db:
     # 앱 전용 DB 계정(exchange_app)의 비밀번호.
     app-password: ${EXCHANGE_DB_APP_PASSWORD:}
@@ -85,9 +98,10 @@ exchange:
   bot:
     # 켜면 quote 토픽의 시세를 따라 maker가 호가를 내고 taker가 거래한다. exchange-feed도 함께 띄워야 한다.
     enabled: ${EXCHANGE_BOT_ENABLED:false}
-    spoofer:
-      # 켜면 탐지 실험용 공격자(spoofer)가 허수성 호가와 미끼 주문을 낸다. 호가 봇과 함께 켠다.
-      enabled: ${EXCHANGE_BOT_SPOOFER_ENABLED:false}
+    attacker:
+      # 켜면 탐지 실험용 공격자(spoofer, spoofer2, colluder, colluder2)가 허수성 호가, 미끼, 통정매매를 한다.
+      # 호가 봇과 함께 켠다.
+      enabled: ${EXCHANGE_BOT_ATTACKER_ENABLED:false}
   demo:
     # 값이 있을 때만 체험용 사용자와 호가를 만든다. 운영에서는 비워 둔다.
     password: ${EXCHANGE_DEMO_PASSWORD:}

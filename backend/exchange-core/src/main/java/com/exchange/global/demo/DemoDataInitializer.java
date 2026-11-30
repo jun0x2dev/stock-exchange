@@ -1,5 +1,6 @@
 package com.exchange.global.demo;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -62,12 +63,15 @@ public class DemoDataInitializer implements ApplicationRunner {
 		Trader demo = trader("demo");
 		Trader maker = trader("maker");
 		Trader taker = trader("taker");
-		Trader spoofer = trader("spoofer");
+		// 탐지 실험용 공격자. 공격 시나리오를 켰을 때만 주문한다.
+		List<Trader> attackers = List.of(trader("spoofer"), trader("spoofer2"), trader("colluder"), trader("colluder2"));
 		accountService.deposit(demo.userId, demo.accountId, "demo-cash", new DepositRequest(10_000_000L));
 		List<StockResponse> stocks = stockService.findAll();
 		accountService.depositStock(demo.accountId, "demo-stock",
 			new StockDepositRequest(stocks.getFirst().symbol(), 20L));
-		for (Trader trader : List.of(maker, taker, spoofer)) {
+		List<Trader> funded = new ArrayList<>(List.of(maker, taker));
+		funded.addAll(attackers);
+		for (Trader trader : funded) {
 			accountService.deposit(trader.userId, trader.accountId, "demo-cash", new DepositRequest(1_000_000_000L));
 			stocks.forEach(stock -> accountService.depositStock(trader.accountId, "demo-" + stock.symbol(),
 				new StockDepositRequest(stock.symbol(), 10_000L)));

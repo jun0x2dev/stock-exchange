@@ -24,7 +24,11 @@ public class FdsAlert {
 
 	private String dedupeKey;
 
-	private long accountId;
+	private Long accountId;
+
+	private Long counterpartyId;
+
+	private String ip;
 
 	private String symbol;
 

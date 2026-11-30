@@ -141,6 +141,112 @@ class FdsTest extends IntegrationTest {
 	}
 
 	@Test
+	@DisplayName("가짜 주문을 여러 호가에 쪼개 내도 묶어서 잡는다")
+	void detectsLayering() {
+		List<OrderResponse> layers = List.of(place(suspect, symbol, Side.BUY, 70_800, 200),
+			place(suspect, symbol, Side.BUY, 70_700, 200), place(suspect, symbol, Side.BUY, 70_600, 200));
+		awaitProcessed(symbol);
+		place(suspect, symbol, Side.SELL, 70_900, 3);
+		layers.forEach(this::cancel);
+		fdsService.detect();
+		assertThat(alerts()).hasSize(3);
+		assertThat(jdbc.queryForObject("SELECT evidence FROM fds_alert WHERE order_id = ?", String.class,
+			layers.getFirst().orderId())).contains("같은 쪽 주문 3개 합계 600주");
+	}
+
+	@Test
+	@DisplayName("양쪽에 비슷한 양을 거는 시장 조성자는 한쪽 호가를 거두고 반대편에서 거래해도 경보하지 않는다")
+	void ignoresTwoSidedQuotes() {
+		place(suspect, symbol, Side.SELL, 71_600, 600);
+		OrderResponse bid = place(suspect, symbol, Side.BUY, 70_800, 600);
+		awaitProcessed(symbol);
+		place(suspect, symbol, Side.SELL, 70_900, 3);
+		cancel(bid);
+		fdsService.detect();
+		assertThat(alerts()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("두 계좌가 같은 가격·수량으로 거의 동시에 서로 사고팔기를 반복하면 통정매매로 경보한다")
+	void detectsMatchedTrades() {
+		Trader partner = trader(500_000_000);
+		giveStock(partner, symbol, 5_000);
+		for (int i = 0; i < 3; i++) {
+			Trader seller = i % 2 == 0 ? suspect : partner;
+			Trader buyer = i % 2 == 0 ? partner : suspect;
+			place(seller, symbol, Side.SELL, 71_000, 50);
+			place(buyer, symbol, Side.BUY, 71_000, 50);
+			awaitProcessed(symbol);
+		}
+		fdsService.detect();
+		assertThat(alerts()).containsExactly("MATCHED_TRADE order=-");
+		assertThat(jdbc.queryForObject("SELECT evidence FROM fds_alert WHERE symbol = ?", String.class, symbol))
+			.contains("3번 체결(합계 150주");
+		fdsService.detect();
+		assertThat(alerts()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("수량이 다르거나 시간 차가 크거나 횟수가 적으면 통정매매로 보지 않는다")
+	void ignoresOrdinaryTrades() {
+		Trader partner = trader(500_000_000);
+		giveStock(partner, symbol, 5_000);
+		// 수량이 다르다.
+		place(suspect, symbol, Side.SELL, 71_000, 50);
+		place(partner, symbol, Side.BUY, 71_000, 40);
+		awaitProcessed(symbol);
+		// 같은 수량이지만 매도가 1분 전에 나왔다.
+		OrderResponse early = place(suspect, symbol, Side.SELL, 71_000, 30);
+		jdbc.update("UPDATE orders SET created_at = created_at - interval '1 minute' WHERE order_id = ?", early.orderId());
+		place(partner, symbol, Side.BUY, 71_000, 30);
+		awaitProcessed(symbol);
+		// 조건에 맞는 체결은 두 번뿐이다.
+		for (int i = 0; i < 2; i++) {
+			place(suspect, symbol, Side.SELL, 71_000, 20);
+			place(partner, symbol, Side.BUY, 71_000, 20);
+			awaitProcessed(symbol);
+		}
+		fdsService.detect();
+		assertThat(alerts()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("한 IP에서 여러 계정으로 실패하면 IP를, 연속 실패 직후 성공하면 그 계정을 경보한다")
+	void detectsLoginAttacks() throws Exception {
+		String attacker = "10.9." + (System.nanoTime() % 200) + "." + (System.nanoTime() % 250 + 1);
+		for (int i = 0; i < 3; i++) {
+			login(trader(0).loginId(), "wrong", attacker);
+		}
+		Trader victim = trader(0);
+		String other = "10.8." + (System.nanoTime() % 200) + ".1";
+		for (int i = 0; i < 3; i++) {
+			login(victim.loginId(), "wrong", other);
+		}
+		login(victim.loginId(), PASSWORD, other);
+		fdsService.detect();
+		assertThat(jdbc.queryForList("SELECT evidence FROM fds_alert WHERE rule = 'LOGIN_ATTACK' AND ip = ?", String.class,
+			attacker)).singleElement().asString().contains("대상 계정 3개");
+		assertThat(jdbc.queryForList("SELECT evidence FROM fds_alert WHERE rule = 'LOGIN_ATTACK' AND account_id = ?",
+			String.class, victim.accountId())).containsExactly("로그인 실패 3번 직후 성공");
+	}
+
+	@Test
+	@DisplayName("두 번 틀린 뒤의 성공이나 서로 다른 IP의 실패는 경보하지 않는다")
+	void ignoresOrdinaryLoginMistakes() throws Exception {
+		Trader user = trader(0);
+		String ip = "10.7." + (System.nanoTime() % 200) + ".1";
+		login(user.loginId(), "wrong", ip);
+		login(user.loginId(), "wrong", ip);
+		login(user.loginId(), PASSWORD, ip);
+		for (int i = 0; i < 3; i++) {
+			login(trader(0).loginId(), "wrong", "10.6." + (System.nanoTime() % 200) + "." + (i + 1));
+		}
+		fdsService.detect();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM fds_alert WHERE account_id = ? OR ip LIKE '10.7.%' OR ip LIKE '10.6.%'",
+			Integer.class, user.accountId())).isZero();
+	}
+
+	@Test
 	@DisplayName("경보는 고치거나 지울 수 없고, 직원만 볼 수 있다")
 	void alertsAreProtected() throws Exception {
 		OrderResponse fake = place(suspect, symbol, Side.BUY, 70_800, 1_000);
@@ -160,7 +266,7 @@ class FdsTest extends IntegrationTest {
 
 	// 이 테스트의 종목에서 나온 경보.
 	private List<String> alerts() {
-		return jdbc.queryForList("SELECT rule || ' order=' || order_id FROM fds_alert WHERE symbol = ? ORDER BY alert_id",
+		return jdbc.queryForList("SELECT rule || ' order=' || coalesce(order_id::text, '-') FROM fds_alert WHERE symbol = ? ORDER BY alert_id",
 			String.class, symbol);
 	}
 
@@ -169,6 +275,14 @@ class FdsTest extends IntegrationTest {
 		awaitProcessed(symbol);
 		orderService.cancel(suspect.userId(), order.orderId());
 		awaitProcessed(symbol);
+	}
+
+	// 주어진 IP에서 로그인을 시도한다.
+	private void login(String loginId, String password, String ip) throws Exception {
+		mockMvc.perform(post("/api/v1/auth/login").with(csrf()).with(request -> {
+			request.setRemoteAddr(ip);
+			return request;
+		}).param("loginId", loginId).param("password", password));
 	}
 
 	// 역할을 가진 사용자로 로그인한 세션을 만든다.

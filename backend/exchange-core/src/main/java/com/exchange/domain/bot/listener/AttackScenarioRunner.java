@@ -10,7 +10,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import com.exchange.domain.bot.service.SpoofScenarioService;
+import com.exchange.domain.bot.service.AttackScenarioService;
 import com.exchange.domain.stock.dto.StockResponse;
 import com.exchange.domain.stock.entity.StockStatus;
 import com.exchange.domain.stock.service.StockService;
@@ -23,21 +23,22 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 탐지 실험용 공격자. 설정으로 켰을 때만 동작하며 호가 봇과 함께 쓴다.
  *
- * <p>종목을 돌아가며 스푸핑 두 번(매수·매도 쪽 가짜 주문)과 미끼 한 번을 번갈아 한다. 가짜 주문은 잠시 둔 뒤 취소한다.
+ * <p>종목을 돌아가며 정해진 순서로 공격과 미끼를 번갈아 한다. 가짜 주문은 잠시 둔 뒤 취소한다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnBooleanProperty("exchange.bot.spoofer.enabled")
-public class SpoofScenarioRunner {
+@ConditionalOnBooleanProperty("exchange.bot.attacker.enabled")
+public class AttackScenarioRunner {
 
 	private static final long PERIOD_SECONDS = 8;
 	private static final long HOLD_MILLIS = 1_500;
+	private static final int KINDS = 8;
 
-	private final SpoofScenarioService scenarioService;
+	private final AttackScenarioService scenarioService;
 	private final StockService stockService;
 	private final ScheduledExecutorService worker =
-		Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "spoofer"));
+		Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "attacker"));
 	private long step;
 
 	/** 기동이 끝나고 호가가 쌓일 때까지 기다린 뒤 시작한다. */
@@ -62,12 +63,22 @@ public class SpoofScenarioRunner {
 				return;
 			}
 			String symbol = stocks.get((int) (step % stocks.size())).symbol();
-			int kind = (int) (step++ % 3);
-			var order = kind == 2 ? scenarioService.decoy(symbol, Side.BUY)
-				: scenarioService.spoof(symbol, kind == 0 ? Side.BUY : Side.SELL);
-			if (order.isPresent()) {
+			int kind = (int) (step++ % KINDS);
+			List<Long> fakes = switch (kind) {
+				case 0 -> scenarioService.spoof(symbol, Side.BUY);
+				case 1 -> scenarioService.spoof(symbol, Side.SELL);
+				case 2 -> scenarioService.layer(symbol, Side.BUY);
+				case 3 -> scenarioService.layer(symbol, Side.SELL);
+				case 4 -> scenarioService.splitAccounts(symbol, Side.BUY);
+				case 5 -> scenarioService.decoy(symbol, Side.BUY);
+				default -> {
+					scenarioService.matchedTrade(symbol, kind == 6);
+					yield List.of();
+				}
+			};
+			if (!fakes.isEmpty()) {
 				Thread.sleep(HOLD_MILLIS);
-				scenarioService.cancel(order.get());
+				scenarioService.cancel(fakes);
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
