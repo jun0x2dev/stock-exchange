@@ -40,7 +40,8 @@ export interface Reconciliation {
 }
 export interface ReconciliationDetail { run: Reconciliation; violations: { kind: string; detail: string }[] }
 export interface FdsAlert {
-  alertId: number; rule: 'SPOOFING'; accountId: number; owner: string | null; symbol: string | null
+  alertId: number; rule: 'SPOOFING' | 'MATCHED_TRADE' | 'LOGIN_ATTACK'; accountId: number | null; owner: string | null
+  counterpartyId: number | null; counterparty: string | null; ip: string | null; symbol: string | null
   orderId: number | null; evidence: string; detectedAt: string
 }
 export interface Page<T> { items: T[]; nextCursor: number | null }

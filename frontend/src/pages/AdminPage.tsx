@@ -21,7 +21,12 @@ const VIOLATION: Record<string, string> = {
 }
 
 /** 이상거래 탐지 규칙의 이름. */
-const RULE: Record<FdsAlert['rule'], string> = { SPOOFING: '허수성 호가' }
+const RULE: Record<FdsAlert['rule'], string> = { SPOOFING: '허수성 호가', MATCHED_TRADE: '통정매매', LOGIN_ATTACK: '비정상 로그인' }
+
+/** 경보의 대상. 계좌 주인, 상대 계좌 주인, 종목, IP 중 있는 것을 잇는다. */
+const targetOf = (row: FdsAlert) =>
+  [row.owner ?? (row.accountId ? `계좌 ${row.accountId}` : null), row.counterparty && `↔ ${row.counterparty}`, row.symbol, row.ip && `IP ${row.ip}`]
+    .filter(Boolean).join(' · ')
 
 const STATUS: Record<Adjustment['status'], string> = { REQUESTED: '승인 대기', APPROVED: '승인', REJECTED: '거절' }
 
@@ -227,15 +232,15 @@ function FdsAlerts() {
   return (
     <section className={`panel ${styles.section}`}>
       <h2>이상거래 경보</h2>
-      <p className={styles.note}>체결할 생각 없이 큰 주문을 냈다가 반대편에서 거래한 뒤 바로 취소한 주문을 찾아요. 기준은 프로젝트 정책이에요.</p>
+      <p className={styles.note}>허수성 호가, 통정매매, 비정상 로그인을 10초마다 찾아요. 기준은 프로젝트 정책이에요.</p>
       {rows.length === 0 ? <p className="empty">{alerts.isError ? '경보를 불러오지 못했어요.' : '경보가 없어요.'}</p> : (
         <ul className={styles.rows}>
           {rows.map((row) => (
             <li key={row.alertId}>
               <span className={styles.main}>
-                <b><span className={`${styles.status} ${styles.FAILED}`}>{RULE[row.rule]}</span>{row.owner ?? `계좌 ${row.accountId}`} · {row.symbol}</b>
+                <b><span className={`${styles.status} ${styles.FAILED}`}>{RULE[row.rule]}</span>{targetOf(row)}</b>
                 <span className={styles.reason}>{row.evidence}</span>
-                <small>#{row.alertId} · 주문 {row.orderId} · {moment(row.detectedAt)}</small>
+                <small>#{row.alertId}{row.orderId && ` · 주문 ${row.orderId}`} · {moment(row.detectedAt)}</small>
               </span>
             </li>
           ))}
