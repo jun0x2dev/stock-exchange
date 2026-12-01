@@ -35,6 +35,12 @@ public interface ExecutionRepository extends Repository<Execution, Long> {
 
 		/** 체결 시각. */
 		Instant getExecutedAt();
+
+		/** 내가 낸 수수료. */
+		long getFee();
+
+		/** 내가 낸 세금. 매수는 0이다. */
+		long getTax();
 	}
 
 	/** 체결을 추가한다. */
@@ -46,11 +52,12 @@ public interface ExecutionRepository extends Repository<Execution, Long> {
 	/** 계좌의 체결을 최신순으로 조회한다. 매수·매도를 나눠 각각의 인덱스를 쓴다. */
 	@Query(nativeQuery = true, value = """
 		SELECT e.execution_id AS executionId, o.order_id AS orderId, o.symbol AS symbol, o.side AS side,
-		       e.price AS price, e.quantity AS quantity, e.executed_at AS executedAt
+		       e.price AS price, e.quantity AS quantity, e.executed_at AS executedAt, e.buy_fee AS fee, 0 AS tax
 		  FROM orders o JOIN execution e ON e.buy_order_id = o.order_id
 		 WHERE o.account_id = :accountId AND o.side = 'BUY' AND e.execution_id < :cursor
 		UNION ALL
-		SELECT e.execution_id, o.order_id, o.symbol, o.side, e.price, e.quantity, e.executed_at
+		SELECT e.execution_id, o.order_id, o.symbol, o.side, e.price, e.quantity, e.executed_at, e.sell_fee,
+		       e.transaction_tax + e.rural_tax
 		  FROM orders o JOIN execution e ON e.sell_order_id = o.order_id
 		 WHERE o.account_id = :accountId AND o.side = 'SELL' AND e.execution_id < :cursor
 		 ORDER BY executionId DESC

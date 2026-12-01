@@ -1,5 +1,6 @@
 package com.exchange.domain.stock.repository;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -30,13 +31,41 @@ public interface StockRepository extends JpaRepository<Stock, String> {
 
 		/** 최종 체결가. */
 		Long getLastPrice();
+
+		/** 시장. */
+		String getMarket();
+
+		/** 지금 매도하면 내는 세율(증권거래세와 농어촌특별세의 합). */
+		BigDecimal getSellTaxRate();
 	}
+
+	/** 시행 중인 세율. */
+	interface TaxRate {
+
+		/** 증권거래세율. */
+		BigDecimal getTransactionRate();
+
+		/** 농어촌특별세율. */
+		BigDecimal getRuralRate();
+	}
+
+	/** 종목의 시장에서 오늘(DB 시계, 한국 시간) 시행 중인 세율. */
+	@Query(nativeQuery = true, value = """
+		SELECT r.transaction_rate AS transactionRate, r.rural_rate AS ruralRate
+		  FROM stock s JOIN tax_rate r ON r.market = s.market
+		 WHERE s.symbol = :symbol AND r.effective_date <= CAST(timezone('Asia/Seoul', now()) AS date)
+		 ORDER BY r.effective_date DESC LIMIT 1
+		""")
+	Optional<TaxRate> findTaxRate(String symbol);
 
 	/** 모든 종목과 최종 체결가를 조회한다. 종목 수는 운영자가 등록한 만큼으로 제한된다. */
 	@Query(nativeQuery = true, value = """
-		SELECT s.symbol, s.name, s.base_price AS basePrice, s.status,
+		SELECT s.symbol, s.name, s.base_price AS basePrice, s.status, s.market,
 		       (SELECT e.price FROM execution e WHERE e.symbol = s.symbol
-		         ORDER BY e.event_seq DESC LIMIT 1) AS lastPrice
+		         ORDER BY e.event_seq DESC LIMIT 1) AS lastPrice,
+		       (SELECT r.transaction_rate + r.rural_rate FROM tax_rate r
+		         WHERE r.market = s.market AND r.effective_date <= CAST(timezone('Asia/Seoul', now()) AS date)
+		         ORDER BY r.effective_date DESC LIMIT 1) AS sellTaxRate
 		  FROM stock s ORDER BY s.symbol
 		""")
 	List<StockPrice> findAllWithPrice();

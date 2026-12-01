@@ -54,17 +54,19 @@ class TradingTest extends IntegrationTest {
 		awaitProcessed(symbol);
 
 		assertThat(orderService.get(buyer.userId(), buy.orderId()).status()).isEqualTo(OrderStatus.FILLED);
-		assertThat(account(buyer)).isEqualTo(new AccountResponse(buyer.accountId(), 295_000, 0, 295_000));
-		assertThat(account(seller).cashBalance()).isEqualTo(705_000);
+		// 대금 705,000원. 수수료 0.015%는 105원(105.75), 코스피 증권거래세 0.05%는 352원, 농어촌특별세 0.15%는 1,057원.
+		assertThat(account(buyer)).isEqualTo(new AccountResponse(buyer.accountId(), 294_895, 0, 294_895));
+		assertThat(account(seller).cashBalance()).isEqualTo(705_000 - 105 - 352 - 1_057);
 		PositionResponse position = accountService.findPositions(buyer.userId(), buyer.accountId()).getFirst();
 		assertThat(position.quantity()).isEqualTo(10);
-		assertThat(position.totalCost()).isEqualTo(705_000);
-		// 판 사람의 원가는 입고 시점의 기준가다.
+		assertThat(position.totalCost()).isEqualTo(705_105);
+		// 판 사람의 원가는 입고 시점의 기준가다. 수수료와 세금을 뺀 대금에서 원가를 뺀다.
 		PositionResponse sold = accountService.findPositions(seller.userId(), seller.accountId()).getFirst();
-		assertThat(sold.realizedPnl()).isEqualTo(705_000 - 710_000);
+		assertThat(sold.realizedPnl()).isEqualTo(705_000 - 105 - 352 - 1_057 - 710_000);
+		// 예약금은 710,000원과 그 수수료 106원(106.5)이다.
 		assertThat(jdbc.queryForList("SELECT type || ' ' || cash_delta || ' ' || reserved_delta FROM cash_ledger "
 			+ "WHERE account_id = ? ORDER BY ledger_id", String.class, buyer.accountId()))
-			.containsExactly("DEPOSIT 1000000 0", "RESERVE 0 710000", "BUY -705000 -710000");
+			.containsExactly("DEPOSIT 1000000 0", "RESERVE 0 710106", "BUY -705000 -710106", "FEE -105 0");
 	}
 
 	@Test
@@ -77,14 +79,16 @@ class TradingTest extends IntegrationTest {
 		OrderResponse buy = place(buyer, symbol, Side.BUY, 71_000, 10);
 		place(seller, symbol, Side.SELL, 71_000, 3);
 		awaitProcessed(symbol);
-		assertThat(account(buyer).reservedCash()).isEqualTo(71_000 * 7);
+		// 남은 7주의 대금과 그 수수료 74원(74.55).
+		assertThat(account(buyer).reservedCash()).isEqualTo(71_000 * 7 + 74);
 
 		orderService.cancel(buyer.userId(), buy.orderId());
 		awaitProcessed(symbol);
 		OrderResponse canceled = orderService.get(buyer.userId(), buy.orderId());
 		assertThat(canceled.status()).isEqualTo(OrderStatus.CANCELED);
 		assertThat(canceled.filledQuantity()).isEqualTo(3);
-		assertThat(account(buyer).availableCash()).isEqualTo(1_000_000 - 71_000 * 3);
+		// 체결된 3주의 대금과 그 수수료 31원(31.95)만 나갔다.
+		assertThat(account(buyer).availableCash()).isEqualTo(1_000_000 - 71_000 * 3 - 31);
 		assertError(ErrorCode.ORDER_NOT_CANCELABLE, () -> orderService.cancel(buyer.userId(), buy.orderId()));
 	}
 
@@ -127,7 +131,8 @@ class TradingTest extends IntegrationTest {
 		assertThat(again.orderId()).isEqualTo(first.orderId());
 		assertError(ErrorCode.IDEMPOTENCY_KEY_CONFLICT,
 			() -> orderService.place(trader.userId(), key, request(trader, symbol, Side.BUY, 71_000, 2)));
-		assertThat(account(trader).reservedCash()).isEqualTo(71_000);
+		// 71,000원과 수수료 10원(10.65).
+		assertThat(account(trader).reservedCash()).isEqualTo(71_010);
 	}
 
 	@Test
@@ -141,14 +146,15 @@ class TradingTest extends IntegrationTest {
 		assertThat(runConcurrently(Collections.nCopies(20,
 			() -> accountService.deposit(trader.userId(), trader.accountId(), key, new DepositRequest(5_000L)))))
 			.isEqualTo(20);
-		assertThat(account(trader)).isEqualTo(new AccountResponse(trader.accountId(), 1_005_000, 71_000, 934_000));
+		assertThat(account(trader)).isEqualTo(new AccountResponse(trader.accountId(), 1_005_000, 71_010, 933_990));
 	}
 
 	@Test
 	@DisplayName("한 계좌가 여러 종목을 동시에 주문해도 예수금을 넘지 않는다")
 	void concurrentOrdersOnManySymbols() throws Exception {
 		List<String> symbols = Stream.generate(this::stock).limit(5).toList();
-		Trader trader = trader(710_000);
+		// 한 주 매수의 예약금은 71,010원(수수료 10원 포함)이라 열 주까지만 된다.
+		Trader trader = trader(710_100);
 		List<Runnable> tasks = IntStream.range(0, 40).<Runnable>mapToObj(i ->
 			() -> place(trader, symbols.get(i % symbols.size()), Side.BUY, 71_000, 1)).toList();
 		assertThat(runConcurrently(tasks)).isEqualTo(10);

@@ -104,10 +104,16 @@ public abstract class IntegrationTest {
 			User.create("user" + SEQUENCE.incrementAndGet(), passwordEncoder.encode(PASSWORD), role));
 	}
 
-	/** 기준가 71,000원인 종목을 만든다. */
+	/** 기준가 71,000원인 코스피 종목을 만든다. */
 	protected String stock() {
+		return stock("KOSPI");
+	}
+
+	/** 기준가 71,000원인 종목을 시장을 정해 만든다. */
+	protected String stock(String market) {
 		String symbol = "T" + SEQUENCE.incrementAndGet();
-		jdbc.update("INSERT INTO stock (symbol, name, base_price) VALUES (?, ?, 71000)", symbol, "테스트" + symbol);
+		jdbc.update("INSERT INTO stock (symbol, name, base_price, market) VALUES (?, ?, 71000, ?)", symbol,
+			"테스트" + symbol, market);
 		return symbol;
 	}
 

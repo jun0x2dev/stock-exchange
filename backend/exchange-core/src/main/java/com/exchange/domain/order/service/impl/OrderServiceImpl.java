@@ -1,11 +1,13 @@
 package com.exchange.domain.order.service.impl;
 
+import java.math.BigDecimal;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.data.domain.Limit;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,14 +35,12 @@ import com.exchange.engine.Side;
 import com.exchange.global.error.ErrorCode;
 import com.exchange.global.response.CursorPage;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /** 주문 서비스 구현. 주문 저장, 예약, 원장 기록, 엔진에 보낼 명령 저장을 한 트랜잭션에서 한다. */
 @Slf4j
 @Service
 @Transactional(readOnly = true)
-@RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
 	private static final int BOOK_DEPTH = 10;
@@ -53,6 +53,25 @@ public class OrderServiceImpl implements OrderService {
 	private final LedgerService ledgerService;
 	private final AuditService auditService;
 	private final OutboxService outboxService;
+
+	/** 수수료율(프로젝트 정책). 주문마다 저장해, 바뀌어도 이미 낸 주문에는 주문할 때의 비율을 쓴다. */
+	private final BigDecimal feeRate;
+
+	/** 저장소와 협력 서비스, 수수료율을 받는다. */
+	public OrderServiceImpl(OrderRepository orderRepository, AccountRepository accountRepository,
+			PositionRepository positionRepository, AccountAccess accountAccess, StockService stockService,
+			LedgerService ledgerService, AuditService auditService, OutboxService outboxService,
+			@Value("${exchange.fee.rate}") BigDecimal feeRate) {
+		this.orderRepository = orderRepository;
+		this.accountRepository = accountRepository;
+		this.positionRepository = positionRepository;
+		this.accountAccess = accountAccess;
+		this.stockService = stockService;
+		this.ledgerService = ledgerService;
+		this.auditService = auditService;
+		this.outboxService = outboxService;
+		this.feeRate = feeRate;
+	}
 
 	@Override
 	@Transactional
@@ -67,9 +86,9 @@ public class OrderServiceImpl implements OrderService {
 		}
 		stockService.get(request.symbol()).validateOrder(request.price());
 
-		long reserved = request.side() == Side.BUY ? Order.reserveAmount(request.price(), request.quantity()) : 0;
+		long reserved = request.side() == Side.BUY ? Order.reserveAmount(request.price(), request.quantity(), feeRate) : 0;
 		Long orderId = orderRepository.insertIfAbsent(accountId, request.symbol(), request.side().name(),
-			request.price(), request.quantity(), reserved, idempotencyKey, request.hash()).orElse(null);
+			request.price(), request.quantity(), reserved, feeRate, idempotencyKey, request.hash()).orElse(null);
 		if (orderId == null) {
 			// 같은 키의 동시 요청이 먼저 커밋됐다.
 			return replay(orderRepository.findByAccountIdAndIdempotencyKey(accountId, idempotencyKey)

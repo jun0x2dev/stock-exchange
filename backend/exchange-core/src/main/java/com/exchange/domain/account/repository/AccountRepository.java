@@ -25,6 +25,10 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 	@Query("SELECT a.accountId FROM Account a WHERE a.accountType = com.exchange.domain.account.entity.AccountType.EXTERNAL")
 	long findExternalId();
 
+	/** 수수료·세금 같은 시스템 계정의 ID. 고객 계좌에는 쓰지 않는다. */
+	@Query("SELECT a.accountId FROM Account a WHERE a.accountType = :type")
+	long findSystemId(com.exchange.domain.account.entity.AccountType type);
+
 	/** 주문 가능 금액이 충분할 때만 예약한다. 확인과 변경을 나누면 동시 주문에서 초과 예약된다. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("""

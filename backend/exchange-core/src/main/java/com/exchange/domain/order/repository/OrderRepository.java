@@ -1,5 +1,6 @@
 package com.exchange.domain.order.repository;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -30,13 +31,14 @@ public interface OrderRepository extends Repository<Order, Long> {
 
 	/** 멱등키가 처음일 때만 저장하고 ID를 반환한다. 이미 있으면 비어 있다. */
 	@Query(nativeQuery = true, value = """
-		INSERT INTO orders (account_id, symbol, side, price, quantity, reserved_amount, idempotency_key, request_hash)
-		VALUES (:accountId, :symbol, :side, :price, :quantity, :reservedAmount, :key, :hash)
+		INSERT INTO orders (account_id, symbol, side, price, quantity, reserved_amount, fee_rate, idempotency_key,
+		                    request_hash)
+		VALUES (:accountId, :symbol, :side, :price, :quantity, :reservedAmount, :feeRate, :key, :hash)
 		ON CONFLICT (account_id, idempotency_key) DO NOTHING
 		RETURNING order_id
 		""")
 	Optional<Long> insertIfAbsent(long accountId, String symbol, String side, long price, long quantity,
-		long reservedAmount, String key, String hash);
+		long reservedAmount, BigDecimal feeRate, String key, String hash);
 
 	/** 멱등키로 찾는다. */
 	Optional<Order> findByAccountIdAndIdempotencyKey(long accountId, String idempotencyKey);

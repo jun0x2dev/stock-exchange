@@ -1,8 +1,10 @@
 package com.exchange.domain.order.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import com.exchange.engine.Side;
+import com.exchange.global.util.Rates;
 
 import org.hibernate.annotations.DynamicUpdate;
 
@@ -47,6 +49,9 @@ public class Order {
 
 	private long reservedAmount;
 
+	// 주문할 때의 수수료율. 체결될 때 바뀌어도 주문할 때 보여 준 비율로 받는다.
+	private BigDecimal feeRate;
+
 	@Enumerated(EnumType.STRING)
 	private OrderStatus status;
 
@@ -66,9 +71,10 @@ public class Order {
 	@Column(insertable = false, updatable = false)
 	private Instant updatedAt;
 
-	/** 매수 주문에 필요한 예약금. */
-	public static long reserveAmount(long price, long remaining) {
-		return Math.multiplyExact(price, remaining);
+	/** 매수 주문에 필요한 예약금. 남은 수량의 대금과 그 수수료다. */
+	public static long reserveAmount(long price, long remaining, BigDecimal feeRate) {
+		long amount = Math.multiplyExact(price, remaining);
+		return Math.addExact(amount, Rates.floor(amount, feeRate));
 	}
 
 	/** 남은 수량. */
@@ -88,7 +94,7 @@ public class Order {
 		requireStatus(OrderStatus.ON_BOOK.contains(status) && traded <= remaining());
 		filledQuantity += traded;
 		status = remaining() == 0 ? OrderStatus.FILLED : OrderStatus.PARTIALLY_FILLED;
-		return shrinkReserve(side == Side.BUY ? reserveAmount(price, remaining()) : 0);
+		return shrinkReserve(side == Side.BUY ? reserveAmount(price, remaining(), feeRate) : 0);
 	}
 
 	/** 남은 수량을 취소하고, 매수면 풀어야 할 예약금을 반환한다. */

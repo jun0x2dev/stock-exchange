@@ -1,10 +1,12 @@
 package com.exchange.domain.stock.service.impl;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,19 +17,24 @@ import com.exchange.domain.stock.repository.StockRepository;
 import com.exchange.domain.stock.service.StockService;
 import com.exchange.global.error.ErrorCode;
 
-import lombok.RequiredArgsConstructor;
 
 /** 종목 서비스 구현. */
 @Service
 @Transactional(readOnly = true)
-@RequiredArgsConstructor
 public class StockServiceImpl implements StockService {
 
 	private final StockRepository stockRepository;
+	private final BigDecimal feeRate;
+
+	/** 저장소와 수수료율을 받는다. */
+	public StockServiceImpl(StockRepository stockRepository, @Value("${exchange.fee.rate}") BigDecimal feeRate) {
+		this.stockRepository = stockRepository;
+		this.feeRate = feeRate;
+	}
 
 	@Override
 	public List<StockResponse> findAll() {
-		return stockRepository.findAllWithPrice().stream().map(StockResponse::from).toList();
+		return stockRepository.findAllWithPrice().stream().map(row -> StockResponse.of(row, feeRate)).toList();
 	}
 
 	@Override

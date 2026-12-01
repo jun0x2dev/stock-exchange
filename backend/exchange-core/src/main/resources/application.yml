@@ -64,6 +64,9 @@ server:
         same-site: strict
 
 exchange:
+  fee:
+    # 매매 수수료율(프로젝트 정책). 체결금액에 곱하고 원 미만은 버린다. 주문마다 저장해 바뀌어도 이전 주문에는 적용하지 않는다.
+    rate: 0.00015
   fds:
     # 허수성 호가 기준(프로젝트 정책, 거래소 규정 아님). 최근 lookback 동안 취소된 주문 중
     # 체결이 max-fill-percent% 이하이고, max-lifetime 안에 취소됐고, 그사이 같은 계좌가 반대편에서 체결했으며

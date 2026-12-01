@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.exchange.domain.account.entity.Account;
 import com.exchange.domain.account.entity.Position;
+import com.exchange.domain.account.entity.AccountType;
 import com.exchange.domain.account.repository.AccountRepository;
 import com.exchange.domain.account.repository.PositionRepository;
 import com.exchange.domain.account.service.AccountAccess;
@@ -40,6 +41,7 @@ import com.exchange.engine.Side;
 import com.exchange.global.error.ErrorCode;
 import com.exchange.global.response.CursorPage;
 
+import com.exchange.global.util.Rates;
 import lombok.RequiredArgsConstructor;
 
 /** 체결 반영. 잠금 순서를 계좌(ID 순) → 보유 종목 → 주문으로 고정해 데드락을 막는다. */
@@ -83,7 +85,12 @@ public class ExecutionServiceImpl implements ExecutionService {
 			return;
 		}
 		Locked locked = lock(symbol, events);
-		events.forEach(event -> apply(symbol, event, locked));
+		// 세율은 체결일(DB 시계, 한국 시간)에 시행 중인 것을 쓴다. 없으면 반영하지 않고 종목을 멈추게 한다.
+		StockRepository.TaxRate taxRate = stockRepository.findTaxRate(symbol)
+			.orElseThrow(() -> new IllegalStateException("시행 중인 세율이 없음: symbol=" + symbol));
+		Charges charges = new Charges(taxRate, accountRepository.findSystemId(AccountType.FEE),
+			accountRepository.findSystemId(AccountType.TAX));
+		events.forEach(event -> apply(symbol, event, locked, charges));
 		// 같은 순번을 다른 스레드가 먼저 반영했다면 전체를 되돌린다.
 		if (stockRepository.advanceEventSeq(symbol, applied, expected) != 1) {
 			throw new IllegalStateException("이벤트가 동시에 반영됨: symbol=" + symbol);
@@ -136,33 +143,54 @@ public class ExecutionServiceImpl implements ExecutionService {
 	}
 
 	// 이벤트 종류에 맞게 주문, 잔고, 보유 종목, 원장을 바꾼다.
-	private void apply(String symbol, EngineEvent event, Locked locked) {
+	private void apply(String symbol, EngineEvent event, Locked locked, Charges charges) {
 		switch (event) {
 			case EngineEvent.Accepted accepted -> locked.order(accepted.orderId()).accept(accepted.seq());
-			case EngineEvent.Traded traded -> trade(symbol, traded, locked);
+			case EngineEvent.Traded traded -> trade(symbol, traded, locked, charges);
 			case EngineEvent.Canceled canceled -> cancel(symbol, locked.order(canceled.orderId()), locked);
 		}
 	}
 
-	// 체결 한 건을 복식부기로 반영한다.
-	private void trade(String symbol, EngineEvent.Traded event, Locked locked) {
+	// 체결 한 건을 복식부기로 반영한다. 수수료와 세금은 원 미만을 버리고(프로젝트 정책) FEE·TAX 계정으로 보낸다.
+	private void trade(String symbol, EngineEvent.Traded event, Locked locked, Charges charges) {
 		Order buy = locked.order(event.buyOrderId());
 		Order sell = locked.order(event.sellOrderId());
 		long quantity = event.quantity();
 		long amount = Math.multiplyExact(event.price(), quantity);
-		Execution execution = executionRepository.save(Execution.of(symbol, event));
+		Execution.Costs costs = new Execution.Costs(Rates.floor(amount, buy.getFeeRate()),
+			Rates.floor(amount, sell.getFeeRate()), Rates.floor(amount, charges.taxRate().getTransactionRate()),
+			Rates.floor(amount, charges.taxRate().getRuralRate()));
+		Execution execution = executionRepository.save(Execution.of(symbol, event, costs));
 
-		// 지정가보다 싸게 샀으면 차액만큼 예약금이 더 풀려 주문 가능 금액으로 돌아온다.
+		// 예약금은 남은 수량의 대금과 수수료다. 체결가가 지정가 이하이고 버림은 나눠 할수록 크지 않으므로
+		// 풀리는 예약금은 항상 이번 대금과 수수료보다 크거나 같다. 차액은 주문 가능 금액으로 돌아온다.
 		long released = buy.fill(quantity);
 		sell.fill(quantity);
-		locked.account(buy).payForBuy(amount, released);
-		locked.account(sell).receive(amount);
-		locked.position(buy).buy(quantity, amount);
-		locked.position(sell).sell(quantity, amount);
+		long paid = Math.addExact(amount, costs.buyFee());
+		long received = Math.subtractExact(Math.subtractExact(amount, costs.sellFee()), costs.tax());
+		locked.account(buy).payForBuy(paid, released);
+		locked.account(sell).receive(received);
+		// 매수 수수료는 매입 원가에 넣고, 매도 수수료와 세금은 실현손익에서 뺀다(프로젝트 정책).
+		locked.position(buy).buy(quantity, paid);
+		locked.position(sell).sell(quantity, received);
 
 		LedgerRef ref = ledgerService.open(LedgerType.BUY, RefType.EXECUTION, execution.getExecutionId());
 		ledgerService.cash(ref, buy.getAccountId(), -amount, -released);
 		ledgerService.cash(ref.as(LedgerType.SELL), sell.getAccountId(), amount, 0);
+		long fees = Math.addExact(costs.buyFee(), costs.sellFee());
+		if (costs.buyFee() > 0) {
+			ledgerService.cash(ref.as(LedgerType.FEE), buy.getAccountId(), -costs.buyFee(), 0);
+		}
+		if (costs.sellFee() > 0) {
+			ledgerService.cash(ref.as(LedgerType.FEE), sell.getAccountId(), -costs.sellFee(), 0);
+		}
+		if (fees > 0) {
+			ledgerService.cash(ref.as(LedgerType.FEE), charges.feeAccountId(), fees, 0);
+		}
+		if (costs.tax() > 0) {
+			ledgerService.cash(ref.as(LedgerType.TAX), sell.getAccountId(), -costs.tax(), 0);
+			ledgerService.cash(ref.as(LedgerType.TAX), charges.taxAccountId(), costs.tax(), 0);
+		}
 		ledgerService.stock(ref, buy.getAccountId(), symbol, quantity, 0);
 		ledgerService.stock(ref.as(LedgerType.SELL), sell.getAccountId(), symbol, -quantity, -quantity);
 	}
@@ -188,6 +216,10 @@ public class ExecutionServiceImpl implements ExecutionService {
 			case EngineEvent.Traded e -> Stream.of(e.buyOrderId(), e.sellOrderId());
 			case EngineEvent.Canceled e -> Stream.of(e.orderId());
 		};
+	}
+
+	/** 체결마다 쓰는 세율과 수수료·세금을 받는 계정. */
+	private record Charges(StockRepository.TaxRate taxRate, long feeAccountId, long taxAccountId) {
 	}
 
 	/** 한 트랜잭션에서 잠근 행들. */
