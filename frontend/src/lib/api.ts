@@ -4,8 +4,10 @@ export type OrderStatus = 'ACCEPTED' | 'OPEN' | 'PARTIALLY_FILLED' | 'FILLED' | 
 export type Role = 'CUSTOMER' | 'OPERATOR' | 'APPROVER' | 'AUDITOR'
 export interface Me { loginId: string; role: Role }
 export interface Stock {
-  symbol: string; name: string; status: 'TRADABLE' | 'HALTED'
+  symbol: string; name: string; market: 'KOSPI' | 'KOSDAQ'; status: 'TRADABLE' | 'HALTED'
   basePrice: number; lastPrice: number; upperLimit: number; lowerLimit: number
+  /** 수수료율과 지금 매도하면 내는 세율. 화면의 안내용이며 실제 금액은 서버가 계산한다. */
+  feeRate: number; sellTaxRate: number | null
 }
 export interface Level { price: number; quantity: number }
 export interface Book { symbol: string; lastSeq: number; bids: Level[]; asks: Level[] }
@@ -20,10 +22,11 @@ export interface Order {
   filledQuantity: number; status: OrderStatus; cancelRequested: boolean; createdAt: string
 }
 export interface Execution {
-  executionId: number; orderId: number; symbol: string; side: Side; price: number; quantity: number; executedAt: string
+  executionId: number; orderId: number; symbol: string; side: Side; price: number; quantity: number
+  fee: number; tax: number; executedAt: string
 }
 export interface Ledger {
-  ledgerId: number; type: 'DEPOSIT' | 'RESERVE' | 'RELEASE' | 'BUY' | 'SELL' | 'REVERSAL'
+  ledgerId: number; type: 'DEPOSIT' | 'RESERVE' | 'RELEASE' | 'BUY' | 'SELL' | 'REVERSAL' | 'FEE' | 'TAX'
   cashDelta: number; reservedDelta: number; createdAt: string
 }
 /** 입금·입고 한 건. symbol이 있으면 amount는 수량이다. */

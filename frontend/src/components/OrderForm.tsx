@@ -33,9 +33,12 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
 
   const cash = account?.availableCash ?? 0
   const sellable = position?.sellableQuantity ?? 0
-  const max = side === 'BUY' ? (price > 0 ? Math.floor(cash / price) : 0) : sellable
+  const max = side === 'BUY' ? maxBuyable(cash, price, stock.feeRate) : sellable
   const total = price * quantity
+  const costs = estimateCosts(stock, side, total)
   const problem = findProblem()
+  const pendingTotal = pending ? pending.price * pending.quantity : 0
+  const pendingCosts = pending ? estimateCosts(stock, pending.side, pendingTotal) : 0
 
   /** 보내기 전에 알 수 있는 문제를 찾는다. */
   function findProblem(): string | null {
@@ -118,7 +121,8 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
 
       <dl className={styles.summary}>
         <div><dt>{side === 'BUY' ? '주문 가능 금액' : '팔 수 있는 수량'}</dt><dd>{side === 'BUY' ? `${num(cash)}원` : `${num(sellable)}주`}</dd></div>
-        <div className={styles.total}><dt>총 주문 금액</dt><dd>{num(total)}원</dd></div>
+        <div><dt>{side === 'BUY' ? '예상 수수료' : '예상 수수료·세금'}</dt><dd>{num(costs)}원</dd></div>
+        <div className={styles.total}><dt>{side === 'BUY' ? '총 주문 금액' : '예상 받을 금액'}</dt><dd>{num(side === 'BUY' ? total + costs : total - costs)}원</dd></div>
       </dl>
       <p className={styles.problem} role="status">{problem}</p>
       <button type="submit" className={styles.submit} disabled={!account || problem !== null || quantity === 0}>{SIDE_LABEL[side]}하기</button>
@@ -132,7 +136,9 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
             </h3>
             <dl className={styles.summary}>
               <div><dt>주문 유형</dt><dd>지정가</dd></div>
-              <div className={styles.total}><dt>총 주문 금액</dt><dd>{num(pending.price * pending.quantity)}원</dd></div>
+              <div><dt>{pending.side === 'BUY' ? '예상 수수료' : '예상 수수료·세금'}</dt><dd>{num(pendingCosts)}원</dd></div>
+              <div className={styles.total}><dt>{pending.side === 'BUY' ? '총 주문 금액' : '예상 받을 금액'}</dt>
+                <dd>{num(pending.side === 'BUY' ? pendingTotal + pendingCosts : pendingTotal - pendingCosts)}원</dd></div>
             </dl>
             {error && <p className={styles.error} role="alert">{error.message}</p>}
             <div className={styles.actions}>
@@ -148,4 +154,20 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
       </dialog>
     </form>
   )
+}
+
+/** 수수료(매수·매도)와 세금(매도)의 안내값. 서버는 세금을 종류별로 원 미만을 버려 계산하므로 1원쯤 다를 수 있다. */
+function estimateCosts(stock: Stock, side: Side, total: number): number {
+  const fee = Math.floor(total * stock.feeRate)
+  return side === 'BUY' ? fee : fee + Math.floor(total * (stock.sellTaxRate ?? 0))
+}
+
+/** 수수료까지 예약해도 주문 가능 금액을 넘지 않는 최대 수량. */
+function maxBuyable(cash: number, price: number, feeRate: number): number {
+  if (price <= 0) return 0
+  const reserve = (quantity: number) => price * quantity + Math.floor(price * quantity * feeRate)
+  let quantity = Math.floor(cash / (price * (1 + feeRate)))
+  while (quantity > 0 && reserve(quantity) > cash) quantity--
+  while (reserve(quantity + 1) <= cash) quantity++
+  return quantity
 }

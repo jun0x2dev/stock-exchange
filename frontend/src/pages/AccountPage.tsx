@@ -10,6 +10,7 @@ import styles from './AccountPage.module.css'
 
 const LEDGER_LABEL: Record<Ledger['type'], string> = {
   DEPOSIT: '입금', RESERVE: '주문 예약', RELEASE: '예약 해제', BUY: '주식 구매', SELL: '주식 판매', REVERSAL: '입금 정정',
+  FEE: '수수료', TAX: '세금',
 }
 
 /** 총자산, 보유 종목, 모의 입금, 현금 거래내역. */

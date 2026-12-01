@@ -58,9 +58,14 @@ test('최우선 매도 호가로 사면 체결 내역과 보유 종목에 나타
   await expect(form.getByLabel('가격', { exact: true })).toHaveValue(price)
   await form.getByLabel('수량', { exact: true }).fill('1')
   await form.getByRole('button', { name: '구매하기' }).click()
+  // 수수료 0.015%의 원 미만을 버린 값이 확인 창과 체결 내역에 나온다.
+  const fee = Math.floor(Number(price.replace(/,/g, '')) * 0.00015).toLocaleString('ko-KR')
+  await expect(confirmation(page).getByText('예상 수수료').locator('+ dd')).toHaveText(`${fee}원`)
   await confirmation(page).getByRole('button', { name: '구매하기' }).click()
   await expect(page.getByText('구매 주문을 접수했어요')).toBeVisible()
-  await expect((await openTab(page, '체결 내역')).getByRole('row').nth(1)).toContainText(`${price}원`)
+  const executed = (await openTab(page, '체결 내역')).getByRole('row').nth(1)
+  await expect(executed).toContainText(`${price}원`)
+  await expect(executed.getByRole('cell').nth(5)).toHaveText(`${fee}원`)
   await expect((await openTab(page, '보유 종목')).getByRole('row').nth(1)).toContainText('주')
 })
 

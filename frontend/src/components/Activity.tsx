@@ -83,7 +83,7 @@ function Executions({ accountId, names }: { accountId: number | undefined; names
   if (!executions.data?.items.length) return <p className="empty">아직 체결된 주문이 없어요.</p>
   return (
     <table className={styles.table}>
-      <thead><tr><th>종목</th><th>구분</th><th>체결가</th><th>수량</th><th>금액</th><th>시각</th></tr></thead>
+      <thead><tr><th>종목</th><th>구분</th><th>체결가</th><th>수량</th><th>금액</th><th>수수료·세금</th><th>시각</th></tr></thead>
       <tbody>
         {executions.data.items.map((e) => (
           <tr key={e.executionId}>
@@ -92,6 +92,7 @@ function Executions({ accountId, names }: { accountId: number | undefined; names
             <td>{num(e.price)}원</td>
             <td>{num(e.quantity)}주</td>
             <td>{num(e.price * e.quantity)}원</td>
+            <td>{num(e.fee + e.tax)}원</td>
             <td>{moment(e.executedAt)}</td>
           </tr>
         ))}
