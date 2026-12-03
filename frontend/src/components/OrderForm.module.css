@@ -4,6 +4,10 @@
 .sides { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 12px; background: var(--sunken); }
 .sides button { min-height: 40px; border-radius: 9px; color: var(--ink-2); font-weight: 600; }
 .sides button[aria-pressed='true'] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgb(16 24 34 / .12); }
+.kinds { display: flex; gap: 6px; }
+.kinds button { min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink-2); font-weight: 600; font-size: 14px; }
+.kinds button[aria-pressed='true'] { border-color: var(--ink); color: var(--ink); }
+.marketNote { padding: 12px; border-radius: 10px; background: var(--sunken); color: var(--ink-2); font-size: 14px; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field label { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .stepper { display: grid; grid-template-columns: 44px 1fr auto 44px; align-items: center; height: 48px; border: 1px solid var(--line); border-radius: var(--radius-control); }

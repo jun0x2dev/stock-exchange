@@ -17,8 +17,10 @@ export interface Position {
   symbol: string; name: string; quantity: number; sellableQuantity: number; averagePrice: number
   totalCost: number; lastPrice: number; evaluation: number; unrealizedPnl: number; realizedPnl: number
 }
+export type OrderType = 'LIMIT' | 'MARKET'
 export interface Order {
-  orderId: number; accountId: number; symbol: string; side: Side; price: number; quantity: number
+  /** 시장가의 가격은 체결 상한(매수 상한가, 매도 하한가)이다. */
+  orderId: number; accountId: number; symbol: string; side: Side; orderType: OrderType; price: number; quantity: number
   filledQuantity: number; status: OrderStatus; cancelRequested: boolean; createdAt: string
 }
 export interface Execution {
@@ -49,8 +51,9 @@ export interface FdsAlert {
 }
 export interface Page<T> { items: T[]; nextCursor: number | null }
 export interface PlaceOrder {
-  accountId: number; symbol: string; side: Side; orderType: 'LIMIT'; price: number; quantity: number
+  accountId: number; symbol: string; side: Side; orderType: OrderType; price?: number; quantity: number
 }
+export interface Amend { amendId: number; orderId: number; price: number; remaining: number; status: 'REQUESTED' | 'APPLIED' | 'REJECTED' }
 
 /** 서버가 거절한 요청. 처리 결과가 확실하다. */
 export class ApiError extends Error {
@@ -119,6 +122,12 @@ export const api = {
     request<Page<Order>>(`/orders?accountId=${accountId}&active=${active}&size=50`),
   executions: (accountId: number) => request<Page<Execution>>(`/executions?accountId=${accountId}&size=50`),
   placeOrder: (key: string, body: PlaceOrder) => post<Order>('/orders', key, body),
+  amendOrder: (key: string, orderId: number, price: number, remaining: number) =>
+    request<Amend>(`/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify({ price, remaining }),
+    }),
   cancelOrder: (orderId: number) => request<Order>(`/orders/${orderId}`, { method: 'DELETE' }),
   deposits: (cursor: number | null) => request<Page<Deposit>>(`/admin/deposits${cursor ? `?cursor=${cursor}` : ''}`),
   adjustments: (cursor: number | null) =>

@@ -80,6 +80,39 @@ test('대기 주문을 취소하면 목록에서 사라진다', async ({ page })
   await expect(panel.getByRole('button', { name: '취소' })).toHaveCount(before)
 })
 
+test('대기 주문의 가격을 정정하면 목록에 새 가격이 나온다', async ({ page }) => {
+  await login(page)
+  const low = await page.locator('dt', { hasText: '하한가' }).locator('+ dd').innerText()
+  const dialog = await reviewLowBid(page)
+  await dialog.getByRole('button', { name: '구매하기' }).click()
+  const panel = await openTab(page, '대기 주문')
+  const row = panel.getByRole('row').filter({ hasText: low }).first()
+  await row.getByRole('button', { name: '정정' }).click()
+  const amend = page.getByRole('dialog', { name: /주문 정정/ })
+  await amend.getByRole('button', { name: '한 호가 올리기' }).click()
+  const raised = await amend.getByLabel('가격').inputValue()
+  await amend.getByRole('button', { name: '정정하기' }).click()
+  await expect(page.getByText('정정을 요청했어요')).toBeVisible()
+  await expect(panel.getByRole('row').filter({ hasText: `${raised}원` }).first()).toBeVisible()
+  // 다른 테스트에 남지 않게 취소한다.
+  await panel.getByRole('row').filter({ hasText: `${raised}원` }).first().getByRole('button', { name: '취소' }).click()
+})
+
+test('시장가로 사면 가격을 정하지 않아도 바로 체결된다', async ({ page }) => {
+  await login(page)
+  const form = await openForm(page, '구매')
+  await form.getByRole('group', { name: '가격 유형' }).getByRole('button', { name: '시장가' }).click()
+  await expect(form.getByLabel('가격', { exact: true })).toHaveCount(0)
+  await form.getByLabel('수량', { exact: true }).fill('1')
+  await form.getByRole('button', { name: '구매하기' }).click()
+  await expect(confirmation(page).getByRole('heading')).toContainText('시장가로 구매할까요')
+  await confirmation(page).getByRole('button', { name: '구매하기' }).click()
+  await expect(page.getByText('구매 주문을 접수했어요')).toBeVisible()
+  const orders = await openTab(page, '주문 내역')
+  await expect(orders.getByRole('row').nth(1)).toContainText('시장가')
+  await expect(orders.getByRole('row').nth(1)).toContainText(/체결|취소/)
+})
+
 test('응답을 잃어버린 주문을 다시 시도해도 한 번만 접수된다', async ({ page }) => {
   await login(page)
   const keys: string[] = []

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, type Account, type PlaceOrder, type Position, type Side, type Stock } from '../lib/api'
+import { api, ApiError, type Account, type OrderType, type PlaceOrder, type Position, type Side, type Stock } from '../lib/api'
 import { useAttempt } from '../lib/attempt'
 import { digits, num, SIDE_LABEL } from '../lib/format'
 import { stepPrice, tickSize } from '../lib/price'
@@ -18,9 +18,10 @@ interface Props {
   onDone?: () => void
 }
 
-/** 지정가 주문서. 금액 계산은 안내용이고 서버가 다시 검증한다. */
+/** 주문서(지정가·시장가). 금액 계산은 안내용이고 서버가 다시 검증한다. */
 export function OrderForm({ stock, account, position, side, price, onSide, onPrice, onDone }: Props) {
   const [quantity, setQuantity] = useState(0)
+  const [orderType, setOrderType] = useState<OrderType>('LIMIT')
   const [pending, setPending] = useState<PlaceOrder | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<{ message: string; uncertain: boolean } | null>(null)
@@ -33,16 +34,22 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
 
   const cash = account?.availableCash ?? 0
   const sellable = position?.sellableQuantity ?? 0
-  const max = side === 'BUY' ? maxBuyable(cash, price, stock.feeRate) : sellable
-  const total = price * quantity
+  const market = orderType === 'MARKET'
+  // 시장가 매수는 상한가로 예약한다. 시장가 매도의 예상 금액은 현재가로 셈한다(안내용).
+  const basis = market ? (side === 'BUY' ? stock.upperLimit : stock.lastPrice) : price
+  const max = side === 'BUY' ? maxBuyable(cash, basis, stock.feeRate) : sellable
+  const total = basis * quantity
   const costs = estimateCosts(stock, side, total)
   const problem = findProblem()
-  const pendingTotal = pending ? pending.price * pending.quantity : 0
+  const pendingMarket = pending?.orderType === 'MARKET'
+  const pendingBasis = !pending ? 0 : pendingMarket ? (pending.side === 'BUY' ? stock.upperLimit : stock.lastPrice) : pending.price!
+  const pendingTotal = pending ? pendingBasis * pending.quantity : 0
   const pendingCosts = pending ? estimateCosts(stock, pending.side, pendingTotal) : 0
 
   /** 보내기 전에 알 수 있는 문제를 찾는다. */
   function findProblem(): string | null {
     if (stock.status === 'HALTED') return '거래가 정지된 종목이에요.'
+    if (market) return quantity > max ? (side === 'BUY' ? '상한가로 예약할 돈이 모자라요.' : '팔 수 있는 수량을 넘었어요.') : null
     if (price < stock.lowerLimit || price > stock.upperLimit) {
       return `${num(stock.lowerLimit)}원부터 ${num(stock.upperLimit)}원까지 주문할 수 있어요.`
     }
@@ -55,7 +62,7 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
   function review(event: FormEvent) {
     event.preventDefault()
     if (!account || problem || quantity === 0) return
-    setPending({ accountId: account.accountId, symbol: stock.symbol, side, orderType: 'LIMIT', price, quantity })
+    setPending({ accountId: account.accountId, symbol: stock.symbol, side, orderType, price: market ? undefined : price, quantity })
     setError(null)
     dialog.current?.showModal()
   }
@@ -91,16 +98,29 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
         ))}
       </div>
 
-      <div className={styles.field}>
-        <label htmlFor={`${id}-price`}>가격</label>
-        <div className={styles.stepper}>
-          <button type="button" aria-label="한 호가 내리기" onClick={() => onPrice(stepPrice(price, -1))}>−</button>
-          <input id={`${id}-price`} inputMode="numeric" autoComplete="off" value={price === 0 ? '' : num(price)} onChange={(e) => onPrice(digits(e.target.value))} />
-          <span>원</span>
-          <button type="button" aria-label="한 호가 올리기" onClick={() => onPrice(stepPrice(price, 1))}>+</button>
-        </div>
-        <button type="button" className={styles.current} onClick={() => onPrice(stock.lastPrice)}>현재가 {num(stock.lastPrice)}원 입력</button>
+      <div className={styles.kinds} role="group" aria-label="가격 유형">
+        {(['LIMIT', 'MARKET'] as const).map((value) => (
+          <button key={value} type="button" aria-pressed={orderType === value} onClick={() => setOrderType(value)}>{value === 'LIMIT' ? '지정가' : '시장가'}</button>
+        ))}
       </div>
+
+      {market ? (
+        <p className={styles.marketNote}>
+          상대 호가를 싼 것부터 차례로 받고, 남은 수량은 취소해요.
+          {side === 'BUY' ? ` 상한가 ${num(stock.upperLimit)}원으로 예약하고 쓰지 않은 돈은 돌려받아요.` : ` 하한가 ${num(stock.lowerLimit)}원까지 팔아요.`}
+        </p>
+      ) : (
+        <div className={styles.field}>
+          <label htmlFor={`${id}-price`}>가격</label>
+          <div className={styles.stepper}>
+            <button type="button" aria-label="한 호가 내리기" onClick={() => onPrice(stepPrice(price, -1))}>−</button>
+            <input id={`${id}-price`} inputMode="numeric" autoComplete="off" value={price === 0 ? '' : num(price)} onChange={(e) => onPrice(digits(e.target.value))} />
+            <span>원</span>
+            <button type="button" aria-label="한 호가 올리기" onClick={() => onPrice(stepPrice(price, 1))}>+</button>
+          </div>
+          <button type="button" className={styles.current} onClick={() => onPrice(stock.lastPrice)}>현재가 {num(stock.lastPrice)}원 입력</button>
+        </div>
+      )}
 
       <div className={styles.field}>
         <label htmlFor={`${id}-quantity`}>수량</label>
@@ -122,7 +142,7 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
       <dl className={styles.summary}>
         <div><dt>{side === 'BUY' ? '주문 가능 금액' : '팔 수 있는 수량'}</dt><dd>{side === 'BUY' ? `${num(cash)}원` : `${num(sellable)}주`}</dd></div>
         <div><dt>{side === 'BUY' ? '예상 수수료' : '예상 수수료·세금'}</dt><dd>{num(costs)}원</dd></div>
-        <div className={styles.total}><dt>{side === 'BUY' ? '총 주문 금액' : '예상 받을 금액'}</dt><dd>{num(side === 'BUY' ? total + costs : total - costs)}원</dd></div>
+        <div className={styles.total}><dt>{side === 'SELL' ? '예상 받을 금액' : market ? '최대 예약 금액' : '총 주문 금액'}</dt><dd>{num(side === 'BUY' ? total + costs : total - costs)}원</dd></div>
       </dl>
       <p className={styles.problem} role="status">{problem}</p>
       <button type="submit" className={styles.submit} disabled={!account || problem !== null || quantity === 0}>{SIDE_LABEL[side]}하기</button>
@@ -132,12 +152,12 @@ export function OrderForm({ stock, account, position, side, price, onSide, onPri
           <div className={pending.side === 'BUY' ? styles.buy : styles.sell}>
             <h3 id={`${id}-title`}>
               {stock.name} <em>{num(pending.quantity)}주</em>를<br />
-              <em>{num(pending.price)}원</em>에 {SIDE_LABEL[pending.side]}할까요?
+              <em>{pendingMarket ? '시장가' : `${num(pending.price!)}원`}</em>{pendingMarket ? '로' : '에'} {SIDE_LABEL[pending.side]}할까요?
             </h3>
             <dl className={styles.summary}>
-              <div><dt>주문 유형</dt><dd>지정가</dd></div>
+              <div><dt>주문 유형</dt><dd>{pendingMarket ? '시장가' : '지정가'}</dd></div>
               <div><dt>{pending.side === 'BUY' ? '예상 수수료' : '예상 수수료·세금'}</dt><dd>{num(pendingCosts)}원</dd></div>
-              <div className={styles.total}><dt>{pending.side === 'BUY' ? '총 주문 금액' : '예상 받을 금액'}</dt>
+              <div className={styles.total}><dt>{pending.side === 'SELL' ? '예상 받을 금액' : pendingMarket ? '최대 예약 금액' : '총 주문 금액'}</dt>
                 <dd>{num(pending.side === 'BUY' ? pendingTotal + pendingCosts : pendingTotal - pendingCosts)}원</dd></div>
             </dl>
             {error && <p className={styles.error} role="alert">{error.message}</p>}

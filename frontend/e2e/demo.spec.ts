@@ -96,6 +96,15 @@ test('시연 녹화', async ({ page }) => {
   state.caption = '같은 멱등키로 다시 보내 한 번만 접수합니다'
   await tap(confirm.getByRole('button', { name: '다시 시도' }), 2200, 1300)
 
+  state.caption = '대기 주문의 가격을 정정합니다'
+  await tap(page.getByRole('tabpanel').getByRole('button', { name: '정정' }).first(), 900)
+  const amend = page.getByRole('dialog', { name: /주문 정정/ })
+  await tap(amend.getByRole('button', { name: '한 호가 올리기' }), 700, 200)
+  await tap(amend.getByRole('button', { name: '정정하기' }), 1500, 900)
+  // 엔진이 처리해 목록에 새 가격이 나올 때까지 기다린다.
+  await expect(page.getByText('정정을 요청했어요')).toHaveCount(0)
+  await shot(1200)
+
   state.caption = '대기 주문을 취소하면 묶인 돈이 풀립니다'
   const cancel = page.getByRole('tabpanel').getByRole('button', { name: '취소' })
   await expect(cancel).toHaveCount(1)

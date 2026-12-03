@@ -10,3 +10,17 @@
 .table th:first-child { font-weight: 400; }
 .table :is(th, td):last-child { padding-right: 16px; }
 .table button { min-height: 30px; }
+.actions { display: inline-flex; gap: 6px; }
+.dialog { width: min(360px, calc(100vw - 32px)); border-radius: 20px; }
+.dialog form { display: flex; flex-direction: column; gap: 10px; padding: 24px 20px 20px; }
+.dialog h3 { font-size: 19px; margin-bottom: 4px; }
+.dialog label { font-weight: 600; font-size: 14px; }
+.stepper { display: grid; grid-template-columns: 44px 1fr auto 44px; align-items: center; gap: 6px; padding: 0 6px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); }
+.stepper button { min-height: 36px; border-radius: 8px; font-size: 18px; color: var(--ink-2); }
+.stepper input { min-width: 0; border: 0; background: none; text-align: right; font-weight: 600; font-size: 16px; }
+.stepper input:focus { outline: none; }
+.stepper span { color: var(--ink-3); }
+.note { font-size: 13px; color: var(--ink-3); }
+.error { min-height: 20px; font-size: 14px; color: var(--ink-2); }
+.dialogActions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dialogActions button { min-height: 48px; border-radius: 12px; }
