@@ -17,4 +17,12 @@ public sealed interface EngineEvent {
 	/** 주문의 남은 수량이 취소됐다. */
 	record Canceled(long seq, long orderId) implements EngineEvent {
 	}
+
+	/** 정정됐다. 가격이 바뀌었으면 그 가격의 맨 뒤로 갔다. 정정한 가격으로 바로 체결되면 뒤이어 체결 이벤트가 온다. */
+	record Amended(long seq, long orderId, long price, long remaining) implements EngineEvent {
+	}
+
+	/** 정정할 주문이 호가창에 없어(이미 체결·취소됨) 정정하지 않았다. */
+	record AmendRejected(long seq, long orderId) implements EngineEvent {
+	}
 }

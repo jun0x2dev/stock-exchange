@@ -48,7 +48,8 @@ public final class EngineRunner implements AutoCloseable {
 	private static final long RETRY_MILLIS = 2_000;
 
 	private final String bootstrapServers;
-	private final JsonMapper mapper = JsonMapper.builder().build();
+	// 명령과 결과의 형식. 테스트도 같은 설정을 쓴다.
+	static final JsonMapper MAPPER = JsonMapper.builder().build();
 	private Thread thread;
 	private volatile boolean running;
 	private volatile KafkaConsumer<String, String> consumer;
@@ -152,7 +153,7 @@ public final class EngineRunner implements AutoCloseable {
 			CommandProcessor processor, Map<TopicPartition, Long> committed, ConsumerRecords<String, String> records) {
 		Map<TopicPartition, OffsetAndMetadata> offsets = new HashMap<>();
 		for (ConsumerRecord<String, String> record : records) {
-			EngineCommand command = mapper.readValue(record.value(), EngineCommand.class);
+			EngineCommand command = MAPPER.readValue(record.value(), EngineCommand.class);
 			List<EngineEvent> events = processor.process(command);
 			TopicPartition partition = new TopicPartition(record.topic(), record.partition());
 			if (record.offset() < committed.get(partition)) {
@@ -165,7 +166,7 @@ public final class EngineRunner implements AutoCloseable {
 			offsets.put(partition, new OffsetAndMetadata(record.offset() + 1));
 			if (!events.isEmpty()) {
 				producer.send(new ProducerRecord<>(EngineTopics.RESULTS, command.symbol(),
-					mapper.writeValueAsString(EngineResult.of(command, events))));
+					MAPPER.writeValueAsString(EngineResult.of(command, events))));
 			}
 		}
 		if (!offsets.isEmpty()) {

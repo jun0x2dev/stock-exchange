@@ -11,7 +11,7 @@ public record EngineResult(String symbol, long commandId, List<Event> events) {
 
 		/** 이벤트의 종류. */
 		public enum Type {
-			ACCEPTED, TRADED, CANCELED
+			ACCEPTED, TRADED, CANCELED, AMENDED, AMEND_REJECTED
 		}
 
 		/** 엔진 이벤트를 전송용으로 바꾼다. */
@@ -21,6 +21,8 @@ public record EngineResult(String symbol, long commandId, List<Event> events) {
 				case EngineEvent.Traded e ->
 					new Event(Type.TRADED, e.seq(), 0, e.buyOrderId(), e.sellOrderId(), e.price(), e.quantity());
 				case EngineEvent.Canceled e -> new Event(Type.CANCELED, e.seq(), e.orderId(), 0, 0, 0, 0);
+				case EngineEvent.Amended e -> new Event(Type.AMENDED, e.seq(), e.orderId(), 0, 0, e.price(), e.remaining());
+				case EngineEvent.AmendRejected e -> new Event(Type.AMEND_REJECTED, e.seq(), e.orderId(), 0, 0, 0, 0);
 			};
 		}
 
@@ -30,6 +32,8 @@ public record EngineResult(String symbol, long commandId, List<Event> events) {
 				case ACCEPTED -> new EngineEvent.Accepted(seq, orderId);
 				case TRADED -> new EngineEvent.Traded(seq, buyOrderId, sellOrderId, price, quantity);
 				case CANCELED -> new EngineEvent.Canceled(seq, orderId);
+				case AMENDED -> new EngineEvent.Amended(seq, orderId, price, quantity);
+				case AMEND_REJECTED -> new EngineEvent.AmendRejected(seq, orderId);
 			};
 		}
 	}

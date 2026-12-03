@@ -20,7 +20,7 @@ public final class CommandProcessor {
 	private final Map<String, OrderBook> books = new HashMap<>();
 	private final Map<String, Map<Long, Boolean>> seen = new HashMap<>();
 
-	/** 명령을 처리한다. 이미 처리한 명령이거나 취소할 주문이 없으면 빈 목록을 반환한다. */
+	/** 명령을 처리한다. 이미 처리한 명령이거나 취소할 주문이 없으면 빈 목록을 반환한다. 정정은 항상 결과를 낸다. */
 	public List<EngineEvent> process(EngineCommand command) {
 		Map<Long, Boolean> commands = seen.computeIfAbsent(command.symbol(), symbol -> recentCommands());
 		if (commands.putIfAbsent(command.commandId(), Boolean.TRUE) != null) {
@@ -29,8 +29,9 @@ public final class CommandProcessor {
 		OrderBook book = books.computeIfAbsent(command.symbol(), symbol -> new OrderBook(symbol, 0));
 		return switch (command.type()) {
 			case PLACE -> book.place(command.orderId(), command.accountId(), command.side(), command.price(),
-				command.quantity());
+				command.quantity(), command.immediateOrCancel());
 			case CANCEL -> book.cancel(command.orderId());
+			case AMEND -> book.amend(command.orderId(), command.price(), command.quantity());
 		};
 	}
 
