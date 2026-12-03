@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.exchange.domain.order.dto.AmendOrderRequest;
+import com.exchange.domain.order.dto.AmendResponse;
 import com.exchange.domain.order.dto.OrderResponse;
 import com.exchange.domain.order.dto.PlaceOrderRequest;
 import com.exchange.domain.order.service.OrderService;
@@ -49,6 +52,15 @@ public class OrderController {
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	ApiResponse<OrderResponse> cancel(@AuthenticationPrincipal LoginUser user, @PathVariable long orderId) {
 		return ApiResponse.ok(orderService.cancel(user.userId(), orderId));
+	}
+
+	/** 주문 정정 요청. 가격을 바꾸거나 남은 수량을 줄인다. 결과는 주문 조회로 확인한다. */
+	@PatchMapping("/{orderId}")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	ApiResponse<AmendResponse> amend(@AuthenticationPrincipal LoginUser user, @PathVariable long orderId,
+			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String idempotencyKey,
+			@Valid @RequestBody AmendOrderRequest request) {
+		return ApiResponse.ok(orderService.amend(user.userId(), orderId, idempotencyKey, request));
 	}
 
 	/** 주문 한 건. */

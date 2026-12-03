@@ -31,6 +31,9 @@ public enum ErrorCode {
 
 	ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."),
 	ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "이미 체결되었거나 취소된 주문입니다."),
+	ORDER_NOT_AMENDABLE(HttpStatus.CONFLICT, "정정할 수 없는 주문입니다. 이미 체결·취소됐거나 취소를 요청한 주문, 시장가 주문은 정정할 수 없습니다."),
+	AMEND_IN_PROGRESS(HttpStatus.CONFLICT, "처리 중인 정정이 있습니다. 결과를 확인한 뒤 다시 시도하세요."),
+	AMEND_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_CONTENT, "가격을 바꾸거나 남은 수량을 줄일 때만 정정할 수 있습니다. 수량을 늘리려면 새로 주문하세요."),
 
 	DEPOSIT_NOT_FOUND(HttpStatus.NOT_FOUND, "입금·입고 기록을 찾을 수 없습니다."),
 	ADJUSTMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "정정 요청을 찾을 수 없습니다."),

@@ -41,6 +41,9 @@ public class Order {
 	@Enumerated(EnumType.STRING)
 	private Side side;
 
+	@Enumerated(EnumType.STRING)
+	private OrderType orderType;
+
 	private long price;
 
 	private long quantity;
@@ -94,6 +97,17 @@ public class Order {
 		requireStatus(OrderStatus.ON_BOOK.contains(status) && traded <= remaining());
 		filledQuantity += traded;
 		status = remaining() == 0 ? OrderStatus.FILLED : OrderStatus.PARTIALLY_FILLED;
+		return shrinkReserve(side == Side.BUY ? reserveAmount(price, remaining(), feeRate) : 0);
+	}
+
+	/**
+	 * 엔진이 처리한 정정을 반영한다. 가격과 남은 수량을 바꾸고, 매수면 예약금을 새 가격으로 다시 계산해
+	 * 줄어든 만큼을 반환한다. 가격을 올렸으면 음수이며, 그만큼은 정정을 요청할 때 미리 잡아 두었다.
+	 */
+	public long amend(long newPrice, long newRemaining) {
+		requireStatus(OrderStatus.ON_BOOK.contains(status) && newRemaining > 0 && newRemaining <= remaining());
+		price = newPrice;
+		quantity = Math.addExact(filledQuantity, newRemaining);
 		return shrinkReserve(side == Side.BUY ? reserveAmount(price, remaining(), feeRate) : 0);
 	}
 

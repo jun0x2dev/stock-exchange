@@ -32,10 +32,19 @@ public class Outbox {
 
 	private long orderId;
 
+	private Long amendId;
+
 	@Column(insertable = false, updatable = false)
 	private Instant createdAt;
 
 	private Instant publishedAt;
+
+	/** 아직 보내지 않은 정정 명령을 만든다. 새 가격과 잔량은 정정 요청에 있다. */
+	public static Outbox amend(String symbol, long orderId, long amendId) {
+		Outbox outbox = create(EngineCommand.Type.AMEND, symbol, orderId);
+		outbox.amendId = amendId;
+		return outbox;
+	}
 
 	/** 아직 보내지 않은 명령을 만든다. */
 	public static Outbox create(EngineCommand.Type type, String symbol, long orderId) {

@@ -17,11 +17,16 @@ public interface OutboxRepository extends Repository<Outbox, Long> {
 	/** 명령을 추가한다. */
 	Outbox save(Outbox outbox);
 
-	/** 아직 보내지 않은 명령을 순서대로 조회한다. 늦게 커밋된 작은 번호도 빠뜨리지 않도록 발행 여부로 찾는다. */
+	/**
+	 * 아직 보내지 않은 명령을 순서대로 조회한다. 늦게 커밋된 작은 번호도 빠뜨리지 않도록 발행 여부로 찾는다.
+	 *
+	 * <p>정정은 정정 요청의 새 가격과 잔량을 보낸다. 주문의 가격은 엔진이 정정을 처리한 뒤에야 바뀐다.
+	 */
 	@Query("""
 		SELECT new com.exchange.engine.EngineCommand(b.commandId, b.type, b.symbol, o.orderId, o.accountId, o.side,
-		       o.price, o.quantity)
-		  FROM Outbox b JOIN Order o ON o.orderId = b.orderId
+		       COALESCE(m.price, o.price), COALESCE(m.remaining, o.quantity),
+		       CASE WHEN o.orderType = com.exchange.domain.order.entity.OrderType.MARKET THEN true ELSE false END)
+		  FROM Outbox b JOIN Order o ON o.orderId = b.orderId LEFT JOIN OrderAmend m ON m.amendId = b.amendId
 		 WHERE b.publishedAt IS NULL ORDER BY b.commandId
 		""")
 	List<EngineCommand> findUnpublished(Limit limit);

@@ -30,8 +30,11 @@ import com.exchange.domain.ledger.entity.LedgerRef;
 import com.exchange.domain.ledger.entity.LedgerType;
 import com.exchange.domain.ledger.entity.RefType;
 import com.exchange.domain.ledger.service.LedgerService;
+import com.exchange.domain.order.entity.AmendStatus;
 import com.exchange.domain.order.entity.Order;
+import com.exchange.domain.order.entity.OrderAmend;
 import com.exchange.domain.order.entity.OrderStatus;
+import com.exchange.domain.order.repository.OrderAmendRepository;
 import com.exchange.domain.order.repository.OrderRepository;
 import com.exchange.domain.stock.exception.StockException;
 import com.exchange.domain.stock.repository.StockRepository;
@@ -60,6 +63,7 @@ public class ExecutionServiceImpl implements ExecutionService {
 	private final LedgerService ledgerService;
 	private final AccountAccess accountAccess;
 	private final ApplicationEventPublisher eventPublisher;
+	private final OrderAmendRepository amendRepository;
 
 	@Override
 	@Transactional
@@ -121,6 +125,8 @@ public class ExecutionServiceImpl implements ExecutionService {
 			case EngineEvent.Accepted e -> orderRepository.existsByOrderIdAndEngineSeq(e.orderId(), e.seq());
 			case EngineEvent.Canceled e -> orderRepository.existsByOrderIdAndStatus(e.orderId(), OrderStatus.CANCELED);
 			case EngineEvent.Traded e -> false;
+			case EngineEvent.Amended e -> amendRepository.existsByOrderIdAndEventSeq(e.orderId(), e.seq());
+			case EngineEvent.AmendRejected e -> amendRepository.existsByOrderIdAndEventSeq(e.orderId(), e.seq());
 		};
 		if (!same) {
 			throw new EngineMismatchException("반영한 순번과 다른 결과: symbol=" + symbol + ", seq=" + first.seq());
@@ -148,6 +154,8 @@ public class ExecutionServiceImpl implements ExecutionService {
 			case EngineEvent.Accepted accepted -> locked.order(accepted.orderId()).accept(accepted.seq());
 			case EngineEvent.Traded traded -> trade(symbol, traded, locked, charges);
 			case EngineEvent.Canceled canceled -> cancel(symbol, locked.order(canceled.orderId()), locked);
+			case EngineEvent.Amended amended -> amend(symbol, amended, locked);
+			case EngineEvent.AmendRejected rejected -> rejectAmend(rejected, locked);
 		}
 	}
 
@@ -209,12 +217,63 @@ public class ExecutionServiceImpl implements ExecutionService {
 		ledgerService.stock(ref, order.getAccountId(), symbol, 0, -remaining);
 	}
 
+	// 정정을 반영한다. 매수면 새 가격으로 다시 계산한 예약금과, 미리 잡아 둔 예약금의 차이를 푼다.
+	private void amend(String symbol, EngineEvent.Amended event, Locked locked) {
+		Order order = locked.order(event.orderId());
+		OrderAmend amend = pendingAmend(order.getOrderId());
+		long removed = order.remaining() - event.remaining();
+		long shrunk = order.amend(event.price(), event.remaining());
+		LedgerRef ref = ledgerService.open(LedgerType.RELEASE, RefType.AMEND, amend.getAmendId());
+		if (order.getSide() == Side.BUY) {
+			// 미리 잡은 예약금은 남은 수량이 그사이 줄었어도 새 가격과 옛 가격의 차이보다 작지 않다.
+			long released = Math.addExact(amend.getReservedExtra(), shrunk);
+			if (released < 0) {
+				throw new IllegalStateException("정정 예약금 부족: amendId=" + amend.getAmendId());
+			}
+			if (released > 0) {
+				locked.account(order).release(released);
+				ledgerService.cash(ref, order.getAccountId(), 0, -released);
+			}
+		} else if (removed > 0) {
+			locked.position(order).release(removed);
+			ledgerService.stock(ref, order.getAccountId(), symbol, 0, -removed);
+		}
+		finish(amend, AmendStatus.APPLIED, event.seq());
+	}
+
+	// 주문이 이미 끝나 정정하지 못했다. 미리 잡아 둔 예약금을 푼다.
+	private void rejectAmend(EngineEvent.AmendRejected event, Locked locked) {
+		Order order = locked.order(event.orderId());
+		OrderAmend amend = pendingAmend(order.getOrderId());
+		if (amend.getReservedExtra() > 0) {
+			locked.account(order).release(amend.getReservedExtra());
+			ledgerService.cash(ledgerService.open(LedgerType.RELEASE, RefType.AMEND, amend.getAmendId()),
+				order.getAccountId(), 0, -amend.getReservedExtra());
+		}
+		finish(amend, AmendStatus.REJECTED, event.seq());
+	}
+
+	// 진행 중인 정정. 엔진이 정정을 처리했는데 없다면 DB와 엔진이 어긋난 것이다.
+	private OrderAmend pendingAmend(long orderId) {
+		return amendRepository.findByOrderIdAndStatus(orderId, AmendStatus.REQUESTED)
+			.orElseThrow(() -> new EngineMismatchException("진행 중인 정정이 없음: orderId=" + orderId));
+	}
+
+	// 정정 요청을 끝낸다.
+	private void finish(OrderAmend amend, AmendStatus status, long seq) {
+		if (amendRepository.decide(amend.getAmendId(), status.name(), seq) != 1) {
+			throw new IllegalStateException("정정이 동시에 처리됨: amendId=" + amend.getAmendId());
+		}
+	}
+
 	// 이벤트와 관련된 주문 ID.
 	private static Stream<Long> orderIds(EngineEvent event) {
 		return switch (event) {
 			case EngineEvent.Accepted e -> Stream.of(e.orderId());
 			case EngineEvent.Traded e -> Stream.of(e.buyOrderId(), e.sellOrderId());
 			case EngineEvent.Canceled e -> Stream.of(e.orderId());
+			case EngineEvent.Amended e -> Stream.of(e.orderId());
+			case EngineEvent.AmendRejected e -> Stream.of(e.orderId());
 		};
 	}
 

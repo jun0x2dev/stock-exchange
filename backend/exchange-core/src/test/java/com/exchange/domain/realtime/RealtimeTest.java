@@ -14,6 +14,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,7 +33,22 @@ import com.exchange.engine.Side;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class RealtimeTest extends IntegrationTest {
 
+	// 이 테스트는 서버를 따로 띄운다. 막 뜬 서버는 Kafka 소비자가 붙기까지 시간이 걸리므로 처음 한 번 주문이 끝까지 처리되길 기다린다.
+	private static boolean warm;
+
 	private final HttpClient http = HttpClient.newHttpClient();
+
+	/** 주문이 엔진을 거쳐 반영되는 길이 열릴 때까지 기다린다. */
+	@BeforeEach
+	void warmUp() {
+		if (warm) {
+			return;
+		}
+		String symbol = stock();
+		place(trader(1_000_000), symbol, Side.BUY, 71_000, 1);
+		awaitProcessed(symbol);
+		warm = true;
+	}
 
 	@Value("${local.server.port}")
 	private int port;

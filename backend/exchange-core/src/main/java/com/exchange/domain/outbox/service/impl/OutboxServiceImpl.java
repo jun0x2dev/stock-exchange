@@ -28,4 +28,11 @@ public class OutboxServiceImpl implements OutboxService {
 		outboxRepository.save(Outbox.create(type, symbol, orderId));
 		eventPublisher.publishEvent(new OutboxAppended());
 	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void appendAmend(String symbol, long orderId, long amendId) {
+		outboxRepository.save(Outbox.amend(symbol, orderId, amendId));
+		eventPublisher.publishEvent(new OutboxAppended());
+	}
 }

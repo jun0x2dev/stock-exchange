@@ -1,5 +1,7 @@
 package com.exchange.domain.order.service;
 
+import com.exchange.domain.order.dto.AmendOrderRequest;
+import com.exchange.domain.order.dto.AmendResponse;
 import com.exchange.domain.order.dto.OrderResponse;
 import com.exchange.domain.order.dto.PlaceOrderRequest;
 import com.exchange.engine.BookSnapshot;
@@ -13,6 +15,9 @@ public interface OrderService {
 
 	/** 취소를 요청한다. 취소보다 체결이 먼저 처리될 수 있다. */
 	OrderResponse cancel(long userId, long orderId);
+
+	/** 주문의 가격을 바꾸거나 남은 수량을 줄이도록 엔진에 요청한다. 결과는 주문 조회로 확인한다. */
+	AmendResponse amend(long userId, long orderId, String idempotencyKey, AmendOrderRequest request);
 
 	/** 내 주문 하나를 조회한다. */
 	OrderResponse get(long userId, long orderId);

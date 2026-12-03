@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import org.springframework.data.domain.Limit;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,11 +19,16 @@ import com.exchange.domain.ledger.entity.LedgerRef;
 import com.exchange.domain.ledger.entity.LedgerType;
 import com.exchange.domain.ledger.entity.RefType;
 import com.exchange.domain.ledger.service.LedgerService;
+import com.exchange.domain.order.dto.AmendOrderRequest;
+import com.exchange.domain.order.dto.AmendResponse;
 import com.exchange.domain.order.dto.OrderResponse;
 import com.exchange.domain.order.dto.PlaceOrderRequest;
 import com.exchange.domain.order.entity.Order;
+import com.exchange.domain.order.entity.OrderAmend;
 import com.exchange.domain.order.entity.OrderStatus;
+import com.exchange.domain.order.entity.OrderType;
 import com.exchange.domain.order.exception.OrderException;
+import com.exchange.domain.order.repository.OrderAmendRepository;
 import com.exchange.domain.order.repository.OrderRepository;
 import com.exchange.domain.order.service.OrderService;
 import com.exchange.domain.outbox.service.OutboxService;
@@ -34,6 +39,7 @@ import com.exchange.engine.EngineCommand;
 import com.exchange.engine.Side;
 import com.exchange.global.error.ErrorCode;
 import com.exchange.global.response.CursorPage;
+import com.exchange.market.PricePolicy;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -53,6 +59,7 @@ public class OrderServiceImpl implements OrderService {
 	private final LedgerService ledgerService;
 	private final AuditService auditService;
 	private final OutboxService outboxService;
+	private final OrderAmendRepository amendRepository;
 
 	/** 수수료율(프로젝트 정책). 주문마다 저장해, 바뀌어도 이미 낸 주문에는 주문할 때의 비율을 쓴다. */
 	private final BigDecimal feeRate;
@@ -61,6 +68,7 @@ public class OrderServiceImpl implements OrderService {
 	public OrderServiceImpl(OrderRepository orderRepository, AccountRepository accountRepository,
 			PositionRepository positionRepository, AccountAccess accountAccess, StockService stockService,
 			LedgerService ledgerService, AuditService auditService, OutboxService outboxService,
+			OrderAmendRepository amendRepository,
 			@Value("${exchange.fee.rate}") BigDecimal feeRate) {
 		this.orderRepository = orderRepository;
 		this.accountRepository = accountRepository;
@@ -70,6 +78,7 @@ public class OrderServiceImpl implements OrderService {
 		this.ledgerService = ledgerService;
 		this.auditService = auditService;
 		this.outboxService = outboxService;
+		this.amendRepository = amendRepository;
 		this.feeRate = feeRate;
 	}
 
@@ -84,11 +93,18 @@ public class OrderServiceImpl implements OrderService {
 		if (existing.isPresent()) {
 			return replay(existing.get(), request);
 		}
-		stockService.get(request.symbol()).validateOrder(request.price());
+		Stock stock = stockService.get(request.symbol());
+		// 시장가는 보호 가격(매수 상한가, 매도 하한가)까지 체결하므로 그 가격으로 저장하고 예약한다(프로젝트 정책).
+		long price = request.orderType() == OrderType.MARKET
+			? (request.side() == Side.BUY ? PricePolicy.upperLimit(stock.getBasePrice())
+				: PricePolicy.lowerLimit(stock.getBasePrice()))
+			: request.price();
+		stock.validateOrder(price);
 
-		long reserved = request.side() == Side.BUY ? Order.reserveAmount(request.price(), request.quantity(), feeRate) : 0;
+		long reserved = request.side() == Side.BUY ? Order.reserveAmount(price, request.quantity(), feeRate) : 0;
 		Long orderId = orderRepository.insertIfAbsent(accountId, request.symbol(), request.side().name(),
-			request.price(), request.quantity(), reserved, feeRate, idempotencyKey, request.hash()).orElse(null);
+			request.orderType().name(), price, request.quantity(), reserved, feeRate, idempotencyKey, request.hash())
+			.orElse(null);
 		if (orderId == null) {
 			// 같은 키의 동시 요청이 먼저 커밋됐다.
 			return replay(orderRepository.findByAccountIdAndIdempotencyKey(accountId, idempotencyKey)
@@ -118,6 +134,50 @@ public class OrderServiceImpl implements OrderService {
 			log.info("취소 요청: orderId={}", orderId);
 		}
 		return OrderResponse.from(order);
+	}
+
+	@Override
+	@Transactional
+	public AmendResponse amend(long userId, long orderId, String idempotencyKey, AmendOrderRequest request) {
+		Order order = owned(userId, orderId);
+		Optional<OrderAmend> existing = amendRepository.findByKey(orderId, idempotencyKey);
+		if (existing.isPresent()) {
+			return replay(existing.get(), request);
+		}
+		if (order.getOrderType() != OrderType.LIMIT || !order.getStatus().isActive()
+				|| order.getCancelRequestedAt() != null) {
+			throw new OrderException(ErrorCode.ORDER_NOT_AMENDABLE);
+		}
+		long price = request.price();
+		long remaining = request.remaining();
+		if (remaining > order.remaining() || (price == order.getPrice() && remaining == order.remaining())) {
+			throw new OrderException(ErrorCode.AMEND_NOT_ALLOWED);
+		}
+		stockService.get(order.getSymbol()).validateOrder(price);
+
+		// 매수 가격을 올리면 늘어나는 예약금을 먼저 잡는다. 남은 수량이 그사이 체결로 줄어도 필요한 차액은 늘지 않는다.
+		long extra = order.getSide() == Side.BUY ? Math.max(0, Math.subtractExact(
+			Order.reserveAmount(price, remaining, order.getFeeRate()),
+			Order.reserveAmount(order.getPrice(), remaining, order.getFeeRate()))) : 0;
+		Long amendId = amendRepository.insertIfAbsent(orderId, price, remaining, extra, idempotencyKey, request.hash())
+			.orElse(null);
+		if (amendId == null) {
+			// 같은 키의 동시 요청이 먼저 커밋됐거나, 처리 중인 다른 정정이 있다.
+			return amendRepository.findByKey(orderId, idempotencyKey).map(amend -> replay(amend, request))
+				.orElseThrow(() -> new OrderException(ErrorCode.AMEND_IN_PROGRESS));
+		}
+		if (extra > 0) {
+			if (accountRepository.reserve(order.getAccountId(), extra) != 1) {
+				throw new OrderException(ErrorCode.INSUFFICIENT_CASH);
+			}
+			ledgerService.cash(ledgerService.open(LedgerType.RESERVE, RefType.AMEND, amendId), order.getAccountId(), 0,
+				extra);
+		}
+		auditService.recordSuccess("AMEND_ORDER", "order=" + orderId + " amend=" + amendId);
+		outboxService.appendAmend(order.getSymbol(), orderId, amendId);
+		log.info("정정 요청: orderId={}, amendId={}", orderId, amendId);
+		return AmendResponse.from(amendRepository.findByAmendId(amendId)
+			.orElseThrow(() -> new OrderException(ErrorCode.ORDER_NOT_FOUND)));
 	}
 
 	@Override
@@ -172,6 +232,14 @@ public class OrderServiceImpl implements OrderService {
 			throw new OrderException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT);
 		}
 		return OrderResponse.from(order);
+	}
+
+	// 같은 멱등키의 이전 정정을 돌려준다. 본문이 다르면 거부한다.
+	private AmendResponse replay(OrderAmend amend, AmendOrderRequest request) {
+		if (!amend.getRequestHash().equals(request.hash())) {
+			throw new OrderException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT);
+		}
+		return AmendResponse.from(amend);
 	}
 
 	// 다른 사용자의 주문이면 존재 여부를 숨긴다.

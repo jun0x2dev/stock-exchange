@@ -31,13 +31,13 @@ public interface OrderRepository extends Repository<Order, Long> {
 
 	/** 멱등키가 처음일 때만 저장하고 ID를 반환한다. 이미 있으면 비어 있다. */
 	@Query(nativeQuery = true, value = """
-		INSERT INTO orders (account_id, symbol, side, price, quantity, reserved_amount, fee_rate, idempotency_key,
-		                    request_hash)
-		VALUES (:accountId, :symbol, :side, :price, :quantity, :reservedAmount, :feeRate, :key, :hash)
+		INSERT INTO orders (account_id, symbol, side, order_type, price, quantity, reserved_amount, fee_rate,
+		                    idempotency_key, request_hash)
+		VALUES (:accountId, :symbol, :side, :orderType, :price, :quantity, :reservedAmount, :feeRate, :key, :hash)
 		ON CONFLICT (account_id, idempotency_key) DO NOTHING
 		RETURNING order_id
 		""")
-	Optional<Long> insertIfAbsent(long accountId, String symbol, String side, long price, long quantity,
+	Optional<Long> insertIfAbsent(long accountId, String symbol, String side, String orderType, long price, long quantity,
 		long reservedAmount, BigDecimal feeRate, String key, String hash);
 
 	/** 멱등키로 찾는다. */
