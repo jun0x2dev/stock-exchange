@@ -2,6 +2,8 @@
 exchange:
   db:
     app-password: test-test-test-test
+  api-key:
+    secret: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
   audit:
     key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     # DB마다 따로 남겨야 하므로 기본은 남기지 않는다.

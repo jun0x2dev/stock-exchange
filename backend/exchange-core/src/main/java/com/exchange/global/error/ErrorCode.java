@@ -19,6 +19,13 @@ public enum ErrorCode {
 	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
 	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요."),
 
+	API_SIGNATURE_INVALID(HttpStatus.UNAUTHORIZED, "API 키나 서명이 올바르지 않습니다."),
+	API_REQUEST_EXPIRED(HttpStatus.UNAUTHORIZED, "서명 시각이 허용 범위를 벗어났습니다. 서버 시각과 맞춰 다시 서명하세요."),
+	API_REQUEST_REPLAYED(HttpStatus.UNAUTHORIZED, "이미 쓴 nonce입니다. 요청마다 새 nonce로 서명하세요."),
+	API_KEY_NOT_ALLOWED(HttpStatus.FORBIDDEN, "API 키로는 쓸 수 없는 기능입니다."),
+	API_KEY_LIMIT(HttpStatus.CONFLICT, "API 키는 5개까지 만들 수 있습니다. 쓰지 않는 키를 폐기하세요."),
+	API_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "API 키를 찾을 수 없습니다."),
+
 	ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "계좌를 찾을 수 없습니다."),
 	INSUFFICIENT_CASH(HttpStatus.UNPROCESSABLE_CONTENT, "주문 가능 금액이 부족합니다."),
 	INSUFFICIENT_QUANTITY(HttpStatus.UNPROCESSABLE_CONTENT, "팔 수 있는 수량이 부족합니다."),

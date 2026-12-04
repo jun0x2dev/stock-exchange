@@ -90,6 +90,11 @@ exchange:
       min-accounts-per-ip: 3
       max-failures-per-ip: 20
       failures-before-success: 3
+  api-key:
+    # API 키 비밀키를 만드는 서버 비밀값(Base64, 32바이트 이상). 바꾸면 모든 키가 무효가 된다.
+    secret: ${EXCHANGE_API_KEY_SECRET:}
+    # 서명 시각이 서버(DB) 시각과 이만큼(초) 넘게 차이 나면 거부한다.
+    window-seconds: 30
   db:
     # 앱 전용 DB 계정(exchange_app)의 비밀번호.
     app-password: ${EXCHANGE_DB_APP_PASSWORD:}

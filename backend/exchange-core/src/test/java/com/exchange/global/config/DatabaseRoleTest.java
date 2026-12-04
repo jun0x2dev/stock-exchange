@@ -58,7 +58,8 @@ class DatabaseRoleTest extends IntegrationTest {
 		"UPDATE audit_chain SET hash = ''", "DELETE FROM audit_chain",
 		"UPDATE deposit SET amount = 1", "DELETE FROM deposit",
 		"UPDATE orders SET side = 'SELL'", "UPDATE orders SET fee_rate = 0", "UPDATE orders SET order_type = 'MARKET'",
-		"UPDATE order_amend SET price = 1", "DELETE FROM order_amend", "UPDATE orders SET account_id = 1", "DELETE FROM orders",
+		"UPDATE order_amend SET price = 1", "DELETE FROM order_amend", "UPDATE api_key SET user_id = 1", "DELETE FROM api_key",
+		"UPDATE orders SET account_id = 1", "DELETE FROM orders",
 		"UPDATE account SET user_id = 1", "DELETE FROM account",
 		"UPDATE users SET role = 'APPROVER'", "UPDATE users SET password_hash = ''",
 		"UPDATE stock SET base_price = 1", "INSERT INTO stock (symbol, name, base_price) VALUES ('HACK', 'HACK', 1)",
@@ -75,12 +76,13 @@ class DatabaseRoleTest extends IntegrationTest {
 	}
 
 	@Test
-	@DisplayName("지울 수 있는 테이블은 감사 로그 대기 목록뿐이고, 비울 수 있는 테이블은 없다")
+	// 둘 다 지나간 일을 정리하는 테이블이다. 감사 로그 자체와 API 키는 지울 수 없다.
+	@DisplayName("지울 수 있는 테이블은 감사 로그 대기 목록과 지난 nonce뿐이고, 비울 수 있는 테이블은 없다")
 	void deletableTables() {
 		assertThat(jdbc.queryForList("""
 			SELECT table_name || ' ' || privilege_type FROM information_schema.role_table_grants
 			 WHERE grantee = 'exchange_app' AND privilege_type NOT IN ('SELECT', 'INSERT')
-			""", String.class)).containsExactly("audit_pending DELETE");
+			""", String.class)).containsExactlyInAnyOrder("audit_pending DELETE", "api_nonce DELETE");
 	}
 
 	@Test

@@ -13,8 +13,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 
+import com.exchange.domain.apikey.filter.ApiKeyAuthenticationFilter;
+import com.exchange.domain.apikey.service.ApiKeyService;
 import com.exchange.domain.audit.service.AuditService;
 import com.exchange.domain.user.dto.LoginUser;
 import com.exchange.domain.user.dto.MeResponse;
@@ -40,6 +43,7 @@ public class SecurityConfig {
 
 	private final JsonMapper jsonMapper;
 	private final AuditService auditService;
+	private final ApiKeyService apiKeyService;
 
 	/** Argon2id로 비밀번호를 해시한다. */
 	@Bean
@@ -66,8 +70,12 @@ public class SecurityConfig {
 					.hasAnyRole("OPERATOR", "APPROVER", "AUDITOR")
 				.requestMatchers(HttpMethod.GET, "/api/v1/admin/fds-alerts").hasAnyRole("OPERATOR", "APPROVER", "AUDITOR")
 				.requestMatchers("/api/v1/admin/**").denyAll()
+				.requestMatchers("/api/v1/api-keys", "/api/v1/api-keys/**").hasRole("CUSTOMER")
 				.anyRequest().authenticated())
-			.csrf(csrf -> csrf.spa())
+			// API 키 요청은 서명이 CSRF를 대신한다. 다른 사이트는 이 헤더를 붙일 수 없다(CORS를 열지 않는다).
+			.csrf(csrf -> csrf.spa()
+				.ignoringRequestMatchers(request -> request.getHeader(ApiKeyAuthenticationFilter.KEY_HEADER) != null))
+			.addFilterBefore(new ApiKeyAuthenticationFilter(apiKeyService, jsonMapper), CsrfFilter.class)
 			.headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(CSP)))
 			// 세션 고정 방어와 CSRF 토큰 교체를 프레임워크에 맡기려고 폼 로그인을 쓴다.
 			.formLogin(login -> login

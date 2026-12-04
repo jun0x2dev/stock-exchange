@@ -36,6 +36,12 @@ public class AuditServiceImpl implements AuditService {
 	}
 
 	@Override
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void recordFailureOf(long userId, String action, String result) {
+		auditLogRepository.save(AuditLog.of(userId, currentIp(), action, null, result));
+	}
+
+	@Override
 	@Transactional
 	public void recordLogin(Long userId, boolean success) {
 		auditLogRepository.save(AuditLog.of(userId, currentIp(), "LOGIN", null, success ? "SUCCESS" : "LOGIN_FAILED"));

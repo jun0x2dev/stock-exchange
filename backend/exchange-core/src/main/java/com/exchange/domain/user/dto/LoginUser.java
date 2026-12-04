@@ -29,6 +29,20 @@ public final class LoginUser implements UserDetails, CredentialsContainer {
 		this.passwordHash = user.getPasswordHash();
 	}
 
+	// API 키로 인증한 사용자. 비밀번호가 없고 잠금은 세션 로그인에만 적용한다.
+	private LoginUser(long userId, String loginId, Role role) {
+		this.userId = userId;
+		this.loginId = loginId;
+		this.role = role;
+		this.locked = false;
+		this.passwordHash = null;
+	}
+
+	/** API 키로 인증한 요청의 사용자. 그 요청에만 쓰고 세션에 저장하지 않는다. */
+	public static LoginUser forApiKey(long userId, String loginId, Role role) {
+		return new LoginUser(userId, loginId, role);
+	}
+
 	/** 사용자 엔티티와 DB 시계로 판단한 잠금 여부로 만든다. */
 	public static LoginUser of(User user, boolean locked) {
 		return new LoginUser(user, locked);

@@ -9,6 +9,9 @@ public interface AuditService {
 	/** 업무 트랜잭션과 별개로 실패를 남긴다. */
 	void recordFailure(String action, String result);
 
+	/** 인증 정보가 없는 요청의 실패를 정해진 사용자의 기록으로 남긴다. 업무 트랜잭션과 별개다. */
+	void recordFailureOf(long userId, String action, String result);
+
 	/** 인증 정보가 아직 없는 로그인 결과를 남긴다. 없는 아이디면 {@code userId}는 null이다. */
 	void recordLogin(Long userId, boolean success);
 }
