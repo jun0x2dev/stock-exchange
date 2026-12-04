@@ -19,6 +19,13 @@
 .ledgers b { font-weight: 600; }
 .ledgers small { font-size: 13px; color: var(--ink-3); }
 .delta { text-align: right; }
+.keys { display: flex; flex-direction: column; gap: 10px; }
+.keys h2 { margin: 0; }
+.note { font-size: 14px; color: var(--ink-3); }
+.keys code { font-size: 13px; overflow-wrap: anywhere; }
+.issued { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 2px solid var(--ink); background: var(--sunken); }
+.issued dl { display: grid; gap: 6px; }
+.issued dt { font-size: 13px; color: var(--ink-3); }
 @media (max-width: 899px) {
   .page { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 32px; }
   .figures { grid-template-columns: 1fr 1fr; gap: 12px; }

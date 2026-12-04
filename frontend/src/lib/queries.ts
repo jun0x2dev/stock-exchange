@@ -97,3 +97,6 @@ export const useFdsAlerts = () =>
     getNextPageParam: (page) => page.nextCursor,
     refetchInterval: 10_000,
   })
+
+/** 내 API 키. 비밀키는 없다. */
+export const useApiKeys = () => useQuery({ queryKey: ['api-keys'], queryFn: api.apiKeys })

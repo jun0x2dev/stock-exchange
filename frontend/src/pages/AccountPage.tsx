@@ -2,10 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Positions } from '../components/Activity'
 import { useToast } from '../components/Toast'
-import { api, ApiError, type Ledger } from '../lib/api'
+import { api, ApiError, type IssuedApiKey, type Ledger } from '../lib/api'
 import { useAttempt } from '../lib/attempt'
 import { digits, moment, num, percent, signed, trend } from '../lib/format'
-import { useAccount, useLedgers, usePositions } from '../lib/queries'
+import { useAccount, useApiKeys, useLedgers, usePositions } from '../lib/queries'
 import styles from './AccountPage.module.css'
 
 const LEDGER_LABEL: Record<Ledger['type'], string> = {
@@ -43,6 +43,7 @@ export function AccountPage() {
         <div className={styles.scroll}><Positions accountId={account.accountId} /></div>
       </section>
       <Ledgers accountId={account.accountId} />
+      <ApiKeys />
     </main>
   )
 }
@@ -111,6 +112,74 @@ function Ledgers({ accountId }: { accountId: number }) {
         </ul>
       )}
       {ledgers.hasNextPage && <button type="button" className="soft-button" disabled={ledgers.isFetchingNextPage} onClick={() => ledgers.fetchNextPage()}>더 보기</button>}
+    </section>
+  )
+}
+
+/**
+ * 프로그램 주문용 API 키. 비밀키는 발급할 때 한 번만 보여 주며 서버에도 남지 않는다.
+ * 요청 서명 방법은 README의 "API로 주문하기"에 있다.
+ */
+function ApiKeys() {
+  const keys = useApiKeys()
+  const client = useQueryClient()
+  const toast = useToast()
+  const [issued, setIssued] = useState<IssuedApiKey | null>(null)
+  const [busy, setBusy] = useState(false)
+  const active = (keys.data ?? []).filter((key) => !key.revokedAt)
+
+  /** 키를 발급하고 비밀키를 보여 준다. */
+  async function issue() {
+    setBusy(true)
+    try {
+      setIssued(await api.issueApiKey())
+      client.invalidateQueries({ queryKey: ['api-keys'] })
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : '발급됐는지 확인하지 못했어요. 목록을 확인하세요.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** 키를 폐기한다. 그 키로 서명한 요청은 바로 거부된다. */
+  async function revoke(keyId: string) {
+    try {
+      await api.revokeApiKey(keyId)
+      toast('키를 폐기했어요')
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : '폐기됐는지 확인하지 못했어요. 목록을 확인하세요.')
+    } finally {
+      client.invalidateQueries({ queryKey: ['api-keys'] })
+    }
+  }
+
+  return (
+    <section className={`panel ${styles.section} ${styles.keys}`}>
+      <h2>API 키</h2>
+      <p className={styles.note}>프로그램으로 주문할 때 써요. 요청마다 비밀키로 서명해야 하고, 같은 요청은 다시 보낼 수 없어요.</p>
+      {issued && (
+        <div className={styles.issued} role="alert">
+          <b>비밀키는 지금만 볼 수 있어요. 안전한 곳에 옮겨 두세요.</b>
+          <dl>
+            <div><dt>키 ID</dt><dd><code>{issued.keyId}</code></dd></div>
+            <div><dt>비밀키</dt><dd><code aria-label="비밀키">{issued.secret}</code></dd></div>
+          </dl>
+          <button type="button" className="soft-button" onClick={() => setIssued(null)}>옮겨 두었어요</button>
+        </div>
+      )}
+      {active.length === 0 ? <p className="empty">{keys.isError ? '키를 불러오지 못했어요.' : '발급한 키가 없어요.'}</p> : (
+        <ul className={styles.ledgers}>
+          {active.map((key) => (
+            <li key={key.keyId}>
+              <span><b><code>{key.keyId}</code></b><small>{moment(key.createdAt)} 발급</small></span>
+              <button type="button" className="soft-button" onClick={() => revoke(key.keyId)} aria-label={`${key.keyId} 폐기`}>폐기</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="solid-button" disabled={busy || active.length >= 5} onClick={issue}>
+        {active.length >= 5 ? '키는 5개까지 만들 수 있어요' : '새 키 발급'}
+      </button>
     </section>
   )
 }

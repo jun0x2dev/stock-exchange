@@ -3,7 +3,7 @@
 주문을 받아 자체 매칭 엔진으로 체결하고, 복식부기 원장에 기록하는 미니 증권사 + 거래소입니다.
 돈과 주식이 **유실되거나 중복되지 않게** 처리하고, 그것을 테스트와 대사로 **증명하는 것**이 목표입니다.
 
-> **현재 상태: 1단계와 2단계의 엔진 분리(Kafka·Outbox), 모의 시세와 호가 봇, 실시간 화면을 마치고, 3단계의 감사 로그 해시 체인, 원장 정정 승인 분리, DB 계정 분리, 일 단위 대사와 운영자 화면, 4단계의 규칙 기반 이상거래 탐지(허수성 호가, 통정매매, 비정상 로그인), 수수료·거래세, 시장가·정정까지 구현했습니다.** 성능 목표는 아직 달성하지 못했습니다([원인 측정](docs/experiments/2026-11-24-order-latency-cause.md)). 나머지는 설계이며 [진행 단계](#진행-단계)에 구현 현황을 표시합니다.
+> **현재 상태: 1단계와 2단계의 엔진 분리(Kafka·Outbox), 모의 시세와 호가 봇, 실시간 화면을 마치고, 3단계의 감사 로그 해시 체인, 원장 정정 승인 분리, DB 계정 분리, 일 단위 대사와 운영자 화면, 4단계의 규칙 기반 이상거래 탐지(허수성 호가, 통정매매, 비정상 로그인), 수수료·거래세, 시장가·정정, API 키 서명 인증까지 구현했습니다.** 성능 목표는 아직 달성하지 못했습니다([원인 측정](docs/experiments/2026-11-24-order-latency-cause.md)). 나머지는 설계이며 [진행 단계](#진행-단계)에 구현 현황을 표시합니다.
 
 ## 시연
 
@@ -132,7 +132,7 @@ flowchart LR
 | 위협 | 대응 |
 |---|---|
 | 계정 탈취 | Argon2id, 로그인 실패 잠금, 고위험 거래 TOTP |
-| 요청 변조·재전송 | TLS, HMAC-SHA256 서명, 타임스탬프, nonce |
+| 요청 변조·재전송 | API 키 요청의 HMAC-SHA256 서명, 서명 시각(±30초), 한 번만 쓰는 nonce (구현). TLS |
 | 다른 사람의 계좌 접근 | 모든 계좌·주문 접근에서 소유자 검증 |
 | 원장 조작 | 애플리케이션 DB 계정에 수정·삭제 권한 미부여, 정정은 반대 전표와 승인자 분리 (구현) |
 | 거래 부인 | 감사 로그와 HMAC 해시 체인, 마지막 값을 DB 밖에 보관 (구현) |
@@ -192,7 +192,8 @@ flowchart LR
 
 ### 3단계: 보안·신뢰성
 
-- [ ] HMAC 서명, 재전송 방지, TOTP
+- [x] API 키 + HMAC 서명, 재전송 방지
+- [ ] TOTP
 - [x] 감사 로그 해시 체인
 - [x] 원장 정정 승인 분리, DB 계정 분리
 - [x] 일 단위 대사 배치
@@ -275,6 +276,32 @@ npm run e2e            # Playwright 헤드리스 (EXCHANGE_DEMO_PASSWORD 환경�
 시연 GIF를 다시 만들 때는 `DEMO=1 npx playwright test demo --project=mobile` 후 `python3 e2e/make-demo-gif.py <한글 글꼴 경로>`와 `python3 e2e/make-demo-gif.py <한글 글꼴 경로> admin-demo`를 실행합니다(Pillow 필요).
 
 `npm run build` 후 `./gradlew :exchange-core:bootJar`를 실행하면 화면이 jar에 포함되어 같은 출처로 서비스됩니다.
+
+## API로 주문하기
+
+'내 자산' 화면에서 API 키를 발급합니다. 비밀키는 발급할 때 한 번만 보입니다. 요청마다 아래처럼 서명합니다.
+
+```
+서명 = HMAC-SHA256(비밀키, 메서드 + "\n" + 경로?쿼리 + "\n" + 시각(초) + "\n" + nonce + "\n" + SHA-256(본문))
+헤더 = X-Api-Key, X-Timestamp, X-Nonce(16~64자, 요청마다 새로), X-Signature(소문자 16진수)
+```
+
+```js
+import { createHash, createHmac, randomUUID } from 'node:crypto'
+
+const body = JSON.stringify({ accountId: 1, symbol: '900010', side: 'BUY', orderType: 'LIMIT', price: 70000, quantity: 1 })
+const timestamp = String(Math.floor(Date.now() / 1000))
+const nonce = randomUUID().replaceAll('-', '')
+const hash = createHash('sha256').update(body).digest('hex')
+const signature = createHmac('sha256', SECRET).update(['POST', '/api/v1/orders', timestamp, nonce, hash].join('\n')).digest('hex')
+await fetch('http://localhost:8080/api/v1/orders', {
+  method: 'POST', body,
+  headers: { 'Content-Type': 'application/json', 'Idempotency-Key': nonce,
+    'X-Api-Key': KEY_ID, 'X-Timestamp': timestamp, 'X-Nonce': nonce, 'X-Signature': signature },
+})
+```
+
+서명 시각이 서버와 30초 넘게 차이 나거나, 이미 쓴 nonce거나, 서명이 맞지 않으면 401입니다. 관리 기능과 키 관리는 API 키로 쓸 수 없습니다.
 
 ## 범위와 주의 사항
 

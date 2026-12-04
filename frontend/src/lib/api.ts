@@ -49,6 +49,8 @@ export interface FdsAlert {
   counterpartyId: number | null; counterparty: string | null; ip: string | null; symbol: string | null
   orderId: number | null; evidence: string; detectedAt: string
 }
+export interface ApiKey { keyId: string; createdAt: string; revokedAt: string | null }
+export interface IssuedApiKey { keyId: string; secret: string }
 export interface Page<T> { items: T[]; nextCursor: number | null }
 export interface PlaceOrder {
   accountId: number; symbol: string; side: Side; orderType: OrderType; price?: number; quantity: number
@@ -144,6 +146,9 @@ export const api = {
   reconcile: () => request<Reconciliation>('/admin/reconciliations', { method: 'POST' }),
   fdsAlerts: (cursor: number | null) => request<Page<FdsAlert>>(`/admin/fds-alerts${cursor ? `?cursor=${cursor}` : ''}`),
   verifyAudit: () => request<AuditVerification>('/admin/audit/verification'),
+  apiKeys: () => request<ApiKey[]>('/api-keys'),
+  issueApiKey: () => request<IssuedApiKey>('/api-keys', { method: 'POST' }),
+  revokeApiKey: (keyId: string) => request<null>(`/api-keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' }),
   deposit: (key: string, accountId: number, amount: number) =>
     post<{ depositId: number }>(`/accounts/${accountId}/deposits`, key, { amount }),
 }
