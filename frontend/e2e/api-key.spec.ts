@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
+import { totpCode } from './totp'
 
 const PASSWORD = process.env.EXCHANGE_DEMO_PASSWORD ?? ''
 
@@ -20,6 +21,10 @@ test('API 키로 서명한 요청은 세션 없이 처리되고, 다시 보내�
   await page.getByRole('button', { name: '로그인' }).click()
   await expect(page).toHaveURL(/\/stocks\//)
   await page.goto('/account')
+  // 인증 앱의 코드 없이는 발급 버튼이 눌리지 않는다.
+  await expect(page.getByRole('button', { name: '새 키 발급' })).toBeDisabled()
+  const code = await totpCode(page, 'demo')
+  await page.getByLabel('인증 코드').fill(code)
   await page.getByRole('button', { name: '새 키 발급' }).click()
   const issued = page.getByRole('alert').filter({ hasText: '지금만 볼 수 있어요' })
   const keyId = (await issued.locator('dd code').first().innerText()).trim()

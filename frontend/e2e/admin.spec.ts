@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { totpCode } from './totp'
 
 const PASSWORD = process.env.EXCHANGE_DEMO_PASSWORD ?? ''
 
@@ -46,7 +47,11 @@ test('운영자가 요청하고 다른 사람인 승인자가 승인하면 고�
   await login(page, 'approver')
   await expect(page.getByRole('heading', { name: '최근 입금·입고' })).toHaveCount(0)
   const pending = page.getByRole('listitem').filter({ hasText: label }).filter({ hasText: '승인 대기' }).first()
+  const code = await totpCode(page, 'approver')
   await pending.getByRole('button', { name: /승인$/ }).click()
+  // 승인자의 인증 코드가 있어야 승인할 수 있다.
+  await expect(page.getByRole('button', { name: '승인하기' })).toBeDisabled()
+  await page.getByLabel('승인자 인증 코드').fill(code)
   await page.getByRole('button', { name: '승인하기' }).click()
   await expect(page.getByText('승인했어요')).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: label }).filter({ hasText: 'approver 승인' }).first()).toBeVisible()

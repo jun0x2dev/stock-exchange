@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { useToast } from '../components/Toast'
+import { TotpCodeInput, TotpSetup } from '../components/TotpSetup'
 import { api, ApiError, type Adjustment, type AuditVerification, type Deposit, type FdsAlert, type Reconciliation, type Role } from '../lib/api'
 import { moment, num } from '../lib/format'
 import { useAdjustments, useDeposits, useFdsAlerts, useMe, useReconciliation, useReconciliations } from '../lib/queries'
@@ -143,6 +144,7 @@ function Adjustments({ canDecide }: { canDecide: boolean }) {
   const [pending, setPending] = useState<{ row: Adjustment; approve: boolean } | null>(null)
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
+  const [code, setCode] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   const client = useQueryClient()
@@ -152,6 +154,7 @@ function Adjustments({ canDecide }: { canDecide: boolean }) {
   function open(row: Adjustment, approve: boolean) {
     setPending({ row, approve })
     setError('')
+    setCode('')
     dialog.current?.showModal()
   }
 
@@ -161,7 +164,7 @@ function Adjustments({ canDecide }: { canDecide: boolean }) {
     setSending(true)
     setError('')
     try {
-      await api.decideAdjustment(pending.row.adjustmentId, pending.approve)
+      await api.decideAdjustment(pending.row.adjustmentId, pending.approve, code)
       dialog.current?.close()
       toast(pending.approve ? '승인했어요. 반대 전표를 기록했어요' : '거절했어요')
     } catch (e) {
@@ -175,6 +178,7 @@ function Adjustments({ canDecide }: { canDecide: boolean }) {
   return (
     <section className={`panel ${styles.section}`}>
       <h2>원장 정정 요청</h2>
+      {canDecide && <TotpSetup />}
       {rows.length === 0 ? <p className="empty">{adjustments.isError ? '요청을 불러오지 못했어요.' : '정정 요청이 없어요.'}</p> : (
         <ul className={styles.rows}>
           {rows.map((row) => (
@@ -211,10 +215,11 @@ function Adjustments({ canDecide }: { canDecide: boolean }) {
               {pending.approve ? '고객의 잔고에서 빼고 거래내역에 정정으로 남겨요. 이미 썼거나 주문에 묶인 금액은 되돌릴 수 없어요.'
                 : '잔고는 바뀌지 않아요. 운영자는 다시 요청할 수 있어요.'}
             </p>
+            {pending.approve && <TotpCodeInput value={code} onChange={setCode} label="승인자 인증 코드" />}
             {error && <p className={styles.error} role="alert">{error}</p>}
             <div className={styles.actions}>
               <button type="button" className="soft-button" disabled={sending} onClick={() => dialog.current?.close()}>닫기</button>
-              <button type="button" className="solid-button" disabled={sending} onClick={decide}>
+              <button type="button" className="solid-button" disabled={sending || (pending.approve && code.length !== 6)} onClick={decide}>
                 {sending ? '보내는 중' : pending.approve ? '승인하기' : '거절하기'}
               </button>
             </div>

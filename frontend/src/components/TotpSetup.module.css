@@ -1,0 +1,8 @@
+.setup { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.note { font-size: 14px; color: var(--ink-3); margin: 0; }
+.done { font-size: 14px; font-weight: 600; margin: 0; }
+.form { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 2px solid var(--ink); background: var(--sunken); font-size: 14px; }
+.form code { font-size: 15px; letter-spacing: 1px; overflow-wrap: anywhere; }
+.form label, .code { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-3); }
+.form input, .code input { width: 9em; font-size: 18px; letter-spacing: 4px; font-variant-numeric: tabular-nums; }
+.error { padding: 10px 12px; border-radius: 10px; background: var(--sunken); font-size: 14px; margin: 0; }

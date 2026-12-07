@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Positions } from '../components/Activity'
+import { TotpCodeInput, TotpSetup } from '../components/TotpSetup'
 import { useToast } from '../components/Toast'
 import { api, ApiError, type IssuedApiKey, type Ledger } from '../lib/api'
 import { useAttempt } from '../lib/attempt'
 import { digits, moment, num, percent, signed, trend } from '../lib/format'
-import { useAccount, useApiKeys, useLedgers, usePositions } from '../lib/queries'
+import { useAccount, useApiKeys, useLedgers, usePositions, useTotp } from '../lib/queries'
 import styles from './AccountPage.module.css'
 
 const LEDGER_LABEL: Record<Ledger['type'], string> = {
@@ -126,18 +127,21 @@ function ApiKeys() {
   const toast = useToast()
   const [issued, setIssued] = useState<IssuedApiKey | null>(null)
   const [busy, setBusy] = useState(false)
+  const [code, setCode] = useState('')
+  const totp = useTotp()
   const active = (keys.data ?? []).filter((key) => !key.revokedAt)
 
-  /** 키를 발급하고 비밀키를 보여 준다. */
+  /** 인증 앱의 코드를 확인받고 키를 발급해 비밀키를 보여 준다. */
   async function issue() {
     setBusy(true)
     try {
-      setIssued(await api.issueApiKey())
+      setIssued(await api.issueApiKey(code))
       client.invalidateQueries({ queryKey: ['api-keys'] })
     } catch (e) {
       toast(e instanceof ApiError ? e.message : '발급됐는지 확인하지 못했어요. 목록을 확인하세요.')
     } finally {
       setBusy(false)
+      setCode('')
     }
   }
 
@@ -177,7 +181,9 @@ function ApiKeys() {
           ))}
         </ul>
       )}
-      <button type="button" className="solid-button" disabled={busy || active.length >= 5} onClick={issue}>
+      <TotpSetup />
+      {totp.data?.enrolled && active.length < 5 && <TotpCodeInput value={code} onChange={setCode} />}
+      <button type="button" className="solid-button" disabled={busy || active.length >= 5 || !totp.data?.enrolled || code.length !== 6} onClick={issue}>
         {active.length >= 5 ? '키는 5개까지 만들 수 있어요' : '새 키 발급'}
       </button>
     </section>

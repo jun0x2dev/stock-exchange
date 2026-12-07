@@ -100,3 +100,4 @@ export const useFdsAlerts = () =>
 
 /** 내 API 키. 비밀키는 없다. */
 export const useApiKeys = () => useQuery({ queryKey: ['api-keys'], queryFn: api.apiKeys })
+export const useTotp = () => useQuery({ queryKey: ['totp'], queryFn: api.totp })

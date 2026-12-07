@@ -51,6 +51,7 @@ export interface FdsAlert {
 }
 export interface ApiKey { keyId: string; createdAt: string; revokedAt: string | null }
 export interface IssuedApiKey { keyId: string; secret: string }
+export interface TotpEnrollment { secret: string; otpauthUri: string }
 export interface Page<T> { items: T[]; nextCursor: number | null }
 export interface PlaceOrder {
   accountId: number; symbol: string; side: Side; orderType: OrderType; price?: number; quantity: number
@@ -138,8 +139,11 @@ export const api = {
     request<Adjustment>('/admin/adjustments', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ depositId, reason }),
     }),
-  decideAdjustment: (adjustmentId: number, approve: boolean) =>
-    request<Adjustment>(`/admin/adjustments/${adjustmentId}/${approve ? 'approval' : 'rejection'}`, { method: 'POST' }),
+  /** 승인에는 인증 앱의 코드가 필요하다. */
+  decideAdjustment: (adjustmentId: number, approve: boolean, totpCode: string) =>
+    request<Adjustment>(`/admin/adjustments/${adjustmentId}/${approve ? 'approval' : 'rejection'}`, {
+      method: 'POST', headers: approve ? { 'X-Totp-Code': totpCode } : {},
+    }),
   reconciliations: (cursor: number | null) =>
     request<Page<Reconciliation>>(`/admin/reconciliations${cursor ? `?cursor=${cursor}` : ''}`),
   reconciliation: (runId: number) => request<ReconciliationDetail>(`/admin/reconciliations/${runId}`),
@@ -147,7 +151,13 @@ export const api = {
   fdsAlerts: (cursor: number | null) => request<Page<FdsAlert>>(`/admin/fds-alerts${cursor ? `?cursor=${cursor}` : ''}`),
   verifyAudit: () => request<AuditVerification>('/admin/audit/verification'),
   apiKeys: () => request<ApiKey[]>('/api-keys'),
-  issueApiKey: () => request<IssuedApiKey>('/api-keys', { method: 'POST' }),
+  issueApiKey: (totpCode: string) => request<IssuedApiKey>('/api-keys', { method: 'POST', headers: { 'X-Totp-Code': totpCode } }),
+  totp: () => request<{ enrolled: boolean }>('/totp'),
+  enrollTotp: () => request<TotpEnrollment>('/totp', { method: 'POST' }),
+  confirmTotp: (code: string) =>
+    request<{ enrolled: boolean }>('/totp/confirmation', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+    }),
   revokeApiKey: (keyId: string) => request<null>(`/api-keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' }),
   deposit: (key: string, accountId: number, amount: number) =>
     post<{ depositId: number }>(`/accounts/${accountId}/deposits`, key, { amount }),

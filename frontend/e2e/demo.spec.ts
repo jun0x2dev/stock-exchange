@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { totpCode } from './totp'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 
 const PASSWORD = process.env.EXCHANGE_DEMO_PASSWORD ?? ''
@@ -167,10 +168,19 @@ test('운영 시연 녹화', async ({ page }) => {
   await toTop('원장 정정 요청')
   await shot(2000)
 
-  state.caption = '다른 사람인 승인자가 확인하고 승인합니다'
+  state.caption = '승인자는 인증 앱을 등록해 둡니다'
   await switchTo('approver')
+  // 운영자 화면의 알림이 사라진 뒤 정정 요청 영역을 보여 준다.
+  await expect(page.getByText(/정정을 요청했어요/)).toBeHidden({ timeout: 10_000 })
+  await toTop('원장 정정 요청')
   await shot(1400)
+  const code = await totpCode(page, 'approver')
+  await shot(1400)
+
+  state.caption = '승인자가 인증 코드를 넣고 승인합니다'
   await tap(page.getByRole('button', { name: /승인$/ }).first(), 1800)
+  await dialog.getByLabel('승인자 인증 코드').fill(code)
+  await shot(1400)
   await tap(dialog.getByRole('button', { name: '승인하기' }), 2000, 900)
 
   state.caption = '원래 기록은 두고 반대 전표가 남습니다'
