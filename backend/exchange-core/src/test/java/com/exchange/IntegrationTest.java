@@ -13,7 +13,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
+
+import org.apache.commons.codec.binary.Base32;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -35,11 +38,13 @@ import com.exchange.domain.order.dto.OrderResponse;
 import com.exchange.domain.order.dto.PlaceOrderRequest;
 import com.exchange.domain.order.entity.OrderType;
 import com.exchange.domain.order.service.OrderService;
+import com.exchange.domain.totp.service.TotpService;
 import com.exchange.domain.user.entity.Role;
 import com.exchange.domain.user.entity.User;
 import com.exchange.domain.user.repository.UserRepository;
 import com.exchange.engine.Side;
 import com.exchange.engine.app.EngineRunner;
+import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
 
 /** 실제 PostgreSQL과 매칭 워커를 쓰는 통합 테스트의 공통 기능. 원장은 지울 수 없으므로 테스트마다 새 사용자와 종목을 쓴다. */
 @SpringBootTest
@@ -70,6 +75,9 @@ public abstract class IntegrationTest {
 	protected KafkaListenerEndpointRegistry listeners;
 
 	@Autowired
+	protected TotpService totpService;
+
+	@Autowired
 	private UserRepository userRepository;
 
 	@Autowired
@@ -86,6 +94,29 @@ public abstract class IntegrationTest {
 
 	/** 테스트 사용자와 계좌. */
 	protected record Trader(long userId, long accountId, String loginId) {
+	}
+
+	/** 2단계 인증을 등록하고 Base32 비밀값을 반환한다. */
+	protected String enrollTotp(long userId) {
+		String secret = totpService.enroll(userId, "user" + userId).secret();
+		totpService.confirm(userId, totpCode(userId, secret));
+		return secret;
+	}
+
+	/**
+	 * 지금(DB 시계) 시간 구간의 인증 코드. 같은 코드는 한 번만 쓸 수 있으므로 마지막으로 쓴 구간을 지워
+	 * 한 테스트에서 같은 사용자가 여러 번 쓸 수 있게 한다.
+	 */
+	protected String totpCode(long userId, String secret) {
+		jdbc.update("UPDATE totp_credential SET last_step = NULL WHERE user_id = ?", userId);
+		long now = jdbc.queryForObject("SELECT CAST(EXTRACT(EPOCH FROM clock_timestamp()) AS bigint)", Long.class);
+		try {
+			TimeBasedOneTimePasswordGenerator generator = new TimeBasedOneTimePasswordGenerator(Duration.ofSeconds(30));
+			return String.format("%06d", generator.generateOneTimePassword(
+				new SecretKeySpec(new Base32().decode(secret), "HmacSHA1"), Instant.ofEpochSecond(now)));
+		} catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	/** 예수금을 가진 고객을 만든다. */

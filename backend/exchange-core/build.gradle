@@ -14,6 +14,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
 	// Argon2PasswordEncoder의 구현체
 	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+	// 2단계 인증 코드(RFC 6238 TOTP)와 인증 앱에 넣을 Base32 비밀값
+	implementation 'com.eatthepath:java-otp:1.0.0'
+	implementation 'commons-codec:commons-codec'
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-docker-compose'

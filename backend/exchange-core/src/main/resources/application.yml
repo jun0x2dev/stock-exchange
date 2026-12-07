@@ -90,6 +90,11 @@ exchange:
       min-accounts-per-ip: 3
       max-failures-per-ip: 20
       failures-before-success: 3
+  data-key:
+    # DB에 저장하는 민감한 값(2단계 인증 비밀값)을 암호화하는 키. "버전:Base64(32바이트)"를 쉼표로 잇는다.
+    # 새 키를 추가하고 current-version을 올리면 새 값부터 새 키를 쓰고, 옛 값은 옛 키로 읽는다.
+    keys: ${EXCHANGE_DATA_KEYS:}
+    current-version: ${EXCHANGE_DATA_KEY_VERSION:1}
   api-key:
     # API 키 비밀키를 만드는 서버 비밀값(Base64, 32바이트 이상). 바꾸면 모든 키가 무효가 된다.
     secret: ${EXCHANGE_API_KEY_SECRET:}

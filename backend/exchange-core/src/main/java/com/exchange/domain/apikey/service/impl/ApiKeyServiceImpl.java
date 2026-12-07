@@ -13,6 +13,7 @@ import com.exchange.domain.apikey.exception.ApiKeyException;
 import com.exchange.domain.apikey.repository.ApiKeyRepository;
 import com.exchange.domain.apikey.service.ApiKeyService;
 import com.exchange.domain.audit.service.AuditService;
+import com.exchange.domain.totp.service.TotpService;
 import com.exchange.domain.user.dto.LoginUser;
 import com.exchange.domain.user.entity.Role;
 import com.exchange.global.error.ErrorCode;
@@ -36,20 +37,25 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 	private final ApiKeyRepository apiKeyRepository;
 	private final ApiKeySigner signer;
 	private final AuditService auditService;
+	private final TotpService totpService;
 	private final int windowSeconds;
 
 	/** 저장소, 서명 계산기, 서명 시각의 허용 범위(초)를 받는다. */
 	public ApiKeyServiceImpl(ApiKeyRepository apiKeyRepository, ApiKeySigner signer, AuditService auditService,
+			TotpService totpService,
 			@Value("${exchange.api-key.window-seconds}") int windowSeconds) {
 		this.apiKeyRepository = apiKeyRepository;
 		this.signer = signer;
 		this.auditService = auditService;
+		this.totpService = totpService;
 		this.windowSeconds = windowSeconds;
 	}
 
 	@Override
 	@Transactional
-	public IssuedApiKey issue(long userId) {
+	public IssuedApiKey issue(long userId, String totpCode) {
+		// 키 하나로 프로그램 주문을 할 수 있으므로, 세션만 탈취돼서는 키를 만들 수 없게 한다.
+		totpService.verify(userId, totpCode);
 		String keyId = signer.newKeyId();
 		apiKeyRepository.insertIfUnderLimit(keyId, userId, MAX_KEYS)
 			.orElseThrow(() -> new ApiKeyException(ErrorCode.API_KEY_LIMIT));

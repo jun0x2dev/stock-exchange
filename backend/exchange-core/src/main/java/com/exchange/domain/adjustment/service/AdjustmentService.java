@@ -10,8 +10,8 @@ public interface AdjustmentService {
 	/** 입금·입고를 되돌려 달라고 요청한다. 잔고는 바뀌지 않는다. */
 	AdjustmentResponse request(long userId, AdjustmentRequest request);
 
-	/** 요청을 승인하고 반대 전표를 기록한다. 요청한 사람은 승인할 수 없다. */
-	AdjustmentResponse approve(long userId, long adjustmentId);
+	/** 2단계 인증 코드를 확인하고 요청을 승인해 반대 전표를 기록한다. 요청한 사람은 승인할 수 없다. */
+	AdjustmentResponse approve(long userId, long adjustmentId, String totpCode);
 
 	/** 요청을 거절한다. 요청한 사람은 거절할 수 없다. */
 	AdjustmentResponse reject(long userId, long adjustmentId);

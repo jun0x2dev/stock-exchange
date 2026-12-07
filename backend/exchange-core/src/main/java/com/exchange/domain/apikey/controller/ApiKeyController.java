@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,11 +29,12 @@ public class ApiKeyController {
 
 	private final ApiKeyService apiKeyService;
 
-	/** 키를 발급한다. 비밀키는 이 응답에서만 볼 수 있다. */
+	/** 2단계 인증 코드를 받아 키를 발급한다. 비밀키는 이 응답에서만 볼 수 있다. */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	ApiResponse<IssuedApiKey> issue(@AuthenticationPrincipal LoginUser user) {
-		return ApiResponse.ok(apiKeyService.issue(user.userId()));
+	ApiResponse<IssuedApiKey> issue(@AuthenticationPrincipal LoginUser user,
+			@RequestHeader(name = "X-Totp-Code", required = false) String totpCode) {
+		return ApiResponse.ok(apiKeyService.issue(user.userId(), totpCode));
 	}
 
 	/** 내 키 목록. */

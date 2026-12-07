@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -39,10 +40,11 @@ public class AdjustmentController {
 		return ApiResponse.ok(adjustmentService.request(user.userId(), request));
 	}
 
-	/** 승인한다. 승인자만 한다. */
+	/** 승인한다. 승인자만, 인증 앱의 코드와 함께 한다. */
 	@PostMapping("/{adjustmentId}/approval")
-	ApiResponse<AdjustmentResponse> approve(@AuthenticationPrincipal LoginUser user, @PathVariable long adjustmentId) {
-		return ApiResponse.ok(adjustmentService.approve(user.userId(), adjustmentId));
+	ApiResponse<AdjustmentResponse> approve(@AuthenticationPrincipal LoginUser user, @PathVariable long adjustmentId,
+			@RequestHeader(name = "X-Totp-Code", required = false) String totpCode) {
+		return ApiResponse.ok(adjustmentService.approve(user.userId(), adjustmentId, totpCode));
 	}
 
 	/** 거절한다. 승인자만 한다. */

@@ -2,6 +2,8 @@
 exchange:
   db:
     app-password: test-test-test-test
+  data-key:
+    keys: "1:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA="
   api-key:
     secret: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
   audit:

@@ -12,8 +12,10 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -24,12 +26,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import com.exchange.IntegrationTest;
+import com.exchange.domain.user.dto.LoginUser;
 import com.exchange.domain.user.entity.Role;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -41,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ApiKeyTest extends IntegrationTest {
 
 	private final JsonMapper json = JsonMapper.builder().build();
+	private final Map<Long, String> secrets = new HashMap<>();
 
 	/** 발급한 키. */
 	private record Key(String keyId, String secret) {
@@ -167,7 +172,8 @@ class ApiKeyTest extends IntegrationTest {
 		for (int i = 0; i < 5; i++) {
 			issue(session);
 		}
-		mockMvc.perform(post("/api/v1/api-keys").session(session).with(csrf())).andExpect(status().isConflict())
+		mockMvc.perform(post("/api/v1/api-keys").session(session).with(csrf()).header("X-Totp-Code", code(session)))
+			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.error.code").value("API_KEY_LIMIT"));
 		mockMvc.perform(post("/api/v1/api-keys").session(login(user(Role.OPERATOR).getLoginId())).with(csrf()))
 			.andExpect(status().isForbidden());
@@ -199,10 +205,18 @@ class ApiKeyTest extends IntegrationTest {
 
 	// 세션으로 키를 발급한다.
 	private Key issue(MockHttpSession session) throws Exception {
-		String body = mockMvc.perform(post("/api/v1/api-keys").session(session).with(csrf()))
+		String body = mockMvc.perform(post("/api/v1/api-keys").session(session).with(csrf()).header("X-Totp-Code", code(session)))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 		var data = json.readTree(body).get("data");
 		return new Key(data.get("keyId").asString(), data.get("secret").asString());
+	}
+
+	// 세션 사용자의 지금 인증 코드. 처음이면 2단계 인증을 등록한다.
+	private String code(MockHttpSession session) {
+		long userId = ((LoginUser) ((SecurityContext)
+			session.getAttribute("SPRING_SECURITY_CONTEXT")).getAuthentication().getPrincipal()).userId();
+		String secret = secrets.computeIfAbsent(userId, this::enrollTotp);
+		return totpCode(userId, secret);
 	}
 
 	// 로그인한 세션.

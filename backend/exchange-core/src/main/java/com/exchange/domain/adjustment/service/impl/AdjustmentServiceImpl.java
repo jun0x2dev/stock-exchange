@@ -14,6 +14,7 @@ import com.exchange.domain.adjustment.exception.AdjustmentException;
 import com.exchange.domain.adjustment.repository.LedgerAdjustmentRepository;
 import com.exchange.domain.adjustment.service.AdjustmentService;
 import com.exchange.domain.audit.service.AuditService;
+import com.exchange.domain.totp.service.TotpService;
 import com.exchange.global.error.ErrorCode;
 import com.exchange.global.response.CursorPage;
 
@@ -30,6 +31,7 @@ public class AdjustmentServiceImpl implements AdjustmentService {
 	private final LedgerAdjustmentRepository adjustmentRepository;
 	private final AccountService accountService;
 	private final AuditService auditService;
+	private final TotpService totpService;
 
 	@Override
 	@Transactional
@@ -44,7 +46,9 @@ public class AdjustmentServiceImpl implements AdjustmentService {
 
 	@Override
 	@Transactional
-	public AdjustmentResponse approve(long userId, long adjustmentId) {
+	public AdjustmentResponse approve(long userId, long adjustmentId, String totpCode) {
+		// 돈이 움직이는 결정이라 승인자의 세션만으로는 하지 못하게 한다.
+		totpService.verify(userId, totpCode);
 		AdjustmentResponse decided = decide(userId, adjustmentId, AdjustmentStatus.APPROVED);
 		accountService.reverseDeposit(decided.depositId(), adjustmentId);
 		auditService.recordSuccess("APPROVE_ADJUSTMENT", "adjustment=" + adjustmentId);

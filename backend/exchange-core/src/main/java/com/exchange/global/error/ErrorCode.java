@@ -19,6 +19,13 @@ public enum ErrorCode {
 	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
 	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요."),
 
+	TOTP_REQUIRED(HttpStatus.FORBIDDEN, "인증 앱의 6자리 코드가 필요한 작업입니다."),
+	TOTP_NOT_ENROLLED(HttpStatus.FORBIDDEN, "2단계 인증을 먼저 등록하세요."),
+	TOTP_NOT_ENROLLING(HttpStatus.CONFLICT, "등록 중인 2단계 인증이 없습니다. 등록을 다시 시작하세요."),
+	TOTP_ALREADY_ENROLLED(HttpStatus.CONFLICT, "이미 2단계 인증을 등록했습니다."),
+	TOTP_INVALID(HttpStatus.FORBIDDEN, "인증 코드가 맞지 않습니다."),
+	TOTP_REUSED(HttpStatus.FORBIDDEN, "이미 쓴 인증 코드입니다. 다음 코드가 나오면 다시 시도하세요."),
+	TOTP_LOCKED(HttpStatus.FORBIDDEN, "인증 코드를 여러 번 틀려 잠시 막았습니다. 15분 뒤 다시 시도하세요."),
 	API_SIGNATURE_INVALID(HttpStatus.UNAUTHORIZED, "API 키나 서명이 올바르지 않습니다."),
 	API_REQUEST_EXPIRED(HttpStatus.UNAUTHORIZED, "서명 시각이 허용 범위를 벗어났습니다. 서버 시각과 맞춰 다시 서명하세요."),
 	API_REQUEST_REPLAYED(HttpStatus.UNAUTHORIZED, "이미 쓴 nonce입니다. 요청마다 새 nonce로 서명하세요."),

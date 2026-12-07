@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code X-Api-Key} 헤더가 있는 요청을 서명으로 인증한다. 헤더가 없으면 세션 인증에 맡긴다.
  *
  * <p>헤더가 있는데 서명이 맞지 않으면 세션 쿠키가 있어도 거부한다. 세션으로 넘어가면 서명을 우회할 수 있다.
- * 인증 정보는 이 요청에만 두고 세션에 저장하지 않는다. 관리 기능과 키 관리, 로그인은 API 키로 쓸 수 없다.
+ * 인증 정보는 이 요청에만 두고 세션에 저장하지 않는다. 관리 기능, 키 관리, 2단계 인증, 로그인은 API 키로 쓸 수 없다.
  */
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
@@ -59,7 +59,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 		}
 		String path = request.getRequestURI();
 		if (!path.startsWith("/api/v1/") || path.startsWith("/api/v1/admin/") || path.startsWith("/api/v1/auth/")
-				|| path.startsWith("/api/v1/api-keys")) {
+				|| path.startsWith("/api/v1/api-keys") || path.startsWith("/api/v1/totp")) {
 			fail(response, ErrorCode.API_KEY_NOT_ALLOWED);
 			return;
 		}

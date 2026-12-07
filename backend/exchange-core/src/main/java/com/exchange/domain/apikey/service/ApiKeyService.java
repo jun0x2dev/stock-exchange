@@ -9,8 +9,8 @@ import com.exchange.domain.user.dto.LoginUser;
 /** API 키의 발급·폐기와 서명한 요청의 인증. */
 public interface ApiKeyService {
 
-	/** 키를 발급한다. 비밀키는 이때만 알려 주며 저장하지 않는다. */
-	IssuedApiKey issue(long userId);
+	/** 2단계 인증 코드를 확인하고 키를 발급한다. 비밀키는 이때만 알려 주며 저장하지 않는다. */
+	IssuedApiKey issue(long userId, String totpCode);
 
 	/** 내 키 목록. */
 	List<ApiKeyResponse> findMine(long userId);
