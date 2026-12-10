@@ -59,6 +59,18 @@ class SessionHttpTest extends IntegrationTest {
 		assertThat(cookie(login(trader(0), ""), "JSESSIONID")).contains("HttpOnly", "Secure", "SameSite=Strict");
 	}
 
+	@Test
+	@DisplayName("이름 없는 쿼리 파라미터는 서버 오류가 아니라 400이다 (ZAP 점검에서 발견)")
+	void malformedQueryIsBadRequest() throws Exception {
+		Trader trader = trader(0);
+		String session = value(cookie(login(trader, ""), "JSESSIONID"));
+		HttpResponse<String> response = client.send(HttpRequest.newBuilder(
+			uri("/api/v1/orders?=x&accountId=" + trader.accountId() + "&active=true")).header("Cookie", session).build(),
+			HttpResponse.BodyHandlers.ofString());
+		assertThat(response.statusCode()).isEqualTo(400);
+		assertThat(response.body()).contains("INVALID_REQUEST");
+	}
+
 	// 로그인 요청을 보낸다.
 	private HttpResponse<String> login(Trader trader, String sessionCookie) throws Exception {
 		String csrf = value(cookie(me(""), "XSRF-TOKEN"));

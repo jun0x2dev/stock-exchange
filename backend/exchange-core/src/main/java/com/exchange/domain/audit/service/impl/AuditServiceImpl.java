@@ -47,6 +47,11 @@ public class AuditServiceImpl implements AuditService {
 		auditLogRepository.save(AuditLog.of(userId, currentIp(), "LOGIN", null, success ? "SUCCESS" : "LOGIN_FAILED"));
 	}
 
+	@Override
+	public int countLoginFailures(String ip, int minutes) {
+		return auditLogRepository.countLoginFailures(ip, minutes);
+	}
+
 	// 로그인한 사용자를 찾는다. 로그인하지 않았으면 null이다.
 	private static Long currentUserId() {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

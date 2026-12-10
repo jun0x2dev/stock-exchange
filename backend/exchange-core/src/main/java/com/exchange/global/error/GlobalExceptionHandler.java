@@ -1,5 +1,6 @@
 package com.exchange.global.error;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -33,10 +34,14 @@ public class GlobalExceptionHandler {
 		return respond(e.getErrorCode(), request);
 	}
 
-	/** 형식이 잘못된 요청. 입력값을 응답에 되돌려 주지 않는다. */
+	/**
+	 * 형식이 잘못된 요청. 입력값을 응답에 되돌려 주지 않는다. 이름 없는 쿼리 파라미터({@code ?=x})는 Tomcat이
+	 * 파라미터를 읽을 때 예외를 던지므로 함께 다룬다.
+	 */
 	@ExceptionHandler({ MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
 			MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class,
-			ServletRequestBindingException.class, HttpMediaTypeNotSupportedException.class })
+			ServletRequestBindingException.class, HttpMediaTypeNotSupportedException.class,
+			InvalidParameterException.class })
 	ResponseEntity<ApiResponse<Void>> handleInvalid(Exception e, HttpServletRequest request) {
 		return respond(ErrorCode.INVALID_REQUEST, request);
 	}

@@ -12,4 +12,7 @@ public interface LoginService extends UserDetailsService {
 
 	/** 로그인 실패를 기록한다. 이미 잠긴 계정의 실패는 횟수에 더하지 않는다. */
 	void onFailure(String loginId, boolean alreadyLocked);
+
+	/** 이 IP에서 최근 로그인 실패가 너무 많으면 시도를 막고 감사 로그에 남긴다. 막았으면 true다. */
+	boolean blockIfTooManyFailures(String ip);
 }

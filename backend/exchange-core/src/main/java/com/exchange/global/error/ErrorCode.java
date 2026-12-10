@@ -14,6 +14,8 @@ public enum ErrorCode {
 	// 계정 존재 여부와 잠금 여부를 구분해 알려 주지 않는다.
 	LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않거나 잠긴 계정입니다."),
 	UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
+	LOGIN_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "이 네트워크에서 로그인 실패가 너무 많습니다. 10분 뒤 다시 시도하세요."),
+	ORDER_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "주문 요청이 너무 잦습니다. 잠시 뒤 다시 시도하세요."),
 	FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
 	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),

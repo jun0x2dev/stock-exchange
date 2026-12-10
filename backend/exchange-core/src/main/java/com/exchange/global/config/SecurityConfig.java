@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 
@@ -24,6 +25,7 @@ import com.exchange.domain.user.dto.MeResponse;
 import com.exchange.domain.user.service.LoginService;
 import com.exchange.global.error.ErrorCode;
 import com.exchange.global.response.ApiResponse;
+import com.exchange.global.security.RateLimitFilter;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -76,6 +78,8 @@ public class SecurityConfig {
 			.csrf(csrf -> csrf.spa()
 				.ignoringRequestMatchers(request -> request.getHeader(ApiKeyAuthenticationFilter.KEY_HEADER) != null))
 			.addFilterBefore(new ApiKeyAuthenticationFilter(apiKeyService, jsonMapper), CsrfFilter.class)
+			// 인증 정보가 정해진 뒤, 로그인 처리(비밀번호 해시 비교)보다 먼저 제한한다.
+			.addFilterBefore(new RateLimitFilter(loginService, auditService, jsonMapper), UsernamePasswordAuthenticationFilter.class)
 			.headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(CSP)))
 			// 세션 고정 방어와 CSRF 토큰 교체를 프레임워크에 맡기려고 폼 로그인을 쓴다.
 			.formLogin(login -> login
