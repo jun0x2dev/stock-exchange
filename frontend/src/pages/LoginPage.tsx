@@ -26,7 +26,7 @@ export function LoginPage() {
       navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true })
     } catch (e) {
       setPassword('')
-      setError(e instanceof ApiError && e.code === 'LOGIN_FAILED' ? e.message
+      setError(e instanceof ApiError && (e.code === 'LOGIN_FAILED' || e.code === 'LOGIN_RATE_LIMITED') ? e.message
         : '로그인하지 못했어요. 새로고침한 뒤 다시 시도하세요.')
     } finally {
       setSending(false)
