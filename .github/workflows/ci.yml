@@ -89,8 +89,12 @@ jobs:
       - name: 일회용 비밀값
         run: |
           umask 077
+          # 비밀번호는 SQL에 들어가므로 core가 영문·숫자만 받는다. 키는 Base64다.
           {
-            for name in POSTGRES_PASSWORD EXCHANGE_DEMO_PASSWORD EXCHANGE_DB_APP_PASSWORD EXCHANGE_AUDIT_KEY EXCHANGE_API_KEY_SECRET; do
+            for name in POSTGRES_PASSWORD EXCHANGE_DEMO_PASSWORD EXCHANGE_DB_APP_PASSWORD; do
+              echo "$name=$(openssl rand -hex 24)"
+            done
+            for name in EXCHANGE_AUDIT_KEY EXCHANGE_API_KEY_SECRET; do
               echo "$name=$(openssl rand -base64 32)"
             done
             echo "EXCHANGE_DATA_KEYS=1:$(openssl rand -base64 32)"
@@ -99,7 +103,7 @@ jobs:
         run: |
           docker compose --profile app up -d --build
           for i in $(seq 1 90); do curl -sf http://localhost:8080/actuator/health >/dev/null && exit 0; sleep 2; done
-          docker compose --profile app logs core | tail -50; exit 1
+          exit 1
       - name: OWASP ZAP 2.17.1
         env:
           ZAP_IMAGE: zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
@@ -115,3 +119,6 @@ jobs:
         run: |
           jq -e '[.site[].alerts[] | select((.riskcode | tonumber) >= 2)] | length == 0' zap-out/zap-report.json
           if docker compose --profile app logs core | grep -F '처리하지 못한 예외'; then exit 1; fi
+      - name: 실패하면 core 로그
+        if: failure()
+        run: docker compose --profile app logs --no-color core | tail -200
