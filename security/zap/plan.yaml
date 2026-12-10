@@ -1,0 +1,92 @@
+# OWASP ZAP 자동화 계획. run.sh가 @...@ 자리를 로그인한 세션 값으로 채워 실행한다.
+# 고객(demo)으로 로그인한 상태에서 화면과 API를 수동·능동 점검한다. 로컬에서 띄운 이 프로젝트에만 실행한다.
+env:
+  contexts:
+    - name: exchange
+      urls: ["@TARGET@"]
+      includePaths: ["@TARGET@.*"]
+      # 로그아웃하면 세션이 사라져 이후 점검이 모두 미인증 요청이 된다.
+      excludePaths: [".*/api/v1/auth/logout.*"]
+  parameters:
+    failOnError: true
+    progressToStdout: true
+jobs:
+  # 모든 요청에 로그인한 세션 쿠키와 CSRF 토큰을 붙인다.
+  - type: replacer
+    rules:
+      - description: session
+        matchType: req_header
+        matchString: Cookie
+        replacementString: "JSESSIONID=@SESSION@; XSRF-TOKEN=@XSRF@"
+      - description: csrf
+        matchType: req_header
+        matchString: X-XSRF-TOKEN
+        replacementString: "@XSRF@"
+  # 화면이 fetch로 부르는 API는 스파이더가 찾지 못하므로 직접 알려 준다.
+  - type: requestor
+    requests:
+      - url: "@TARGET@/api/v1/auth/me"
+      - url: "@TARGET@/api/v1/stocks"
+      - url: "@TARGET@/api/v1/stocks/@SYMBOL@/trades"
+      - url: "@TARGET@/api/v1/orderbooks/@SYMBOL@"
+      - url: "@TARGET@/api/v1/accounts"
+      - url: "@TARGET@/api/v1/accounts/@ACCOUNT@/positions"
+      - url: "@TARGET@/api/v1/accounts/@ACCOUNT@/ledgers?cursor=0"
+      - url: "@TARGET@/api/v1/orders?accountId=@ACCOUNT@&active=true&size=50"
+      - url: "@TARGET@/api/v1/executions?accountId=@ACCOUNT@&size=50"
+      - url: "@TARGET@/api/v1/api-keys"
+      - url: "@TARGET@/api/v1/totp"
+      - url: "@TARGET@/api/v1/admin/adjustments"
+      - url: "@TARGET@/api/v1/orders"
+        method: POST
+        headers: ["Content-Type: application/json", "Idempotency-Key: zap-order-1"]
+        data: '{"accountId":@ACCOUNT@,"symbol":"@SYMBOL@","side":"BUY","orderType":"LIMIT","price":@PRICE@,"quantity":1}'
+      - url: "@TARGET@/api/v1/orders/@ORDER@"
+        method: PATCH
+        headers: ["Content-Type: application/json", "Idempotency-Key: zap-amend-1"]
+        data: '{"price":@PRICE@,"remaining":1}'
+      - url: "@TARGET@/api/v1/orders/@ORDER@"
+        method: DELETE
+      - url: "@TARGET@/api/v1/accounts/@ACCOUNT@/deposits"
+        method: POST
+        headers: ["Content-Type: application/json", "Idempotency-Key: zap-deposit-1"]
+        data: '{"amount":1000}'
+      - url: "@TARGET@/api/v1/api-keys"
+        method: POST
+        headers: ["X-Totp-Code: 000000"]
+      - url: "@TARGET@/api/v1/totp/confirmation"
+        method: POST
+        headers: ["Content-Type: application/json"]
+        data: '{"code":"000000"}'
+      - url: "@TARGET@/api/v1/admin/adjustments"
+        method: POST
+        headers: ["Content-Type: application/json"]
+        data: '{"depositId":1,"reason":"zap"}'
+  - type: spider
+    parameters:
+      context: exchange
+      maxDuration: 2
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  # 사용자별 주문 제한(초당 10건)보다 느리게 보낸다. 빠르면 원래 요청과 공격 요청이 모두 429가 되어
+  # 응답이 같다는 이유로 SQL 주입 오탐이 나고, 주문 API는 제대로 점검되지 않는다.
+  - type: activeScan
+    parameters:
+      context: exchange
+      maxScanDurationInMins: 30
+      threadPerHost: 1
+      delayInMs: 150
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-md
+      reportDir: /zap/wrk
+      reportFile: zap-report
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-report
