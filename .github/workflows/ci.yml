@@ -101,6 +101,8 @@ jobs:
           } > .env
       - name: 전체 실행
         run: |
+          # 세 이미지가 같은 빌드 단계를 쓴다. 동시에 빌드하면 의존성을 세 번 받다가 Maven Central이 429로 거절한다.
+          docker compose --profile app build core
           docker compose --profile app up -d --build
           for i in $(seq 1 90); do curl -sf http://localhost:8080/actuator/health >/dev/null && exit 0; sleep 2; done
           exit 1
