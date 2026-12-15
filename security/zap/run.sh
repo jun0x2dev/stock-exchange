@@ -43,5 +43,6 @@ sed -e "s|@TARGET@|$TARGET|g" -e "s|@SESSION@|$SESSION|g" -e "s|@XSRF@|$XSRF|g" 
   "$(dirname "$0")/plan.yaml" > "$OUT/plan.yaml"
 chmod a+rw "$OUT"
 # WSL에서 Windows의 Docker를 쓸 때는 DOCKER=docker.exe, WORKDIR에 Windows 경로를 넘긴다.
+# ZAP 프록시는 기본 8080을 쓴다. 호스트 네트워크에서는 core와 겹치므로 8090으로 옮긴다.
 "$DOCKER" run --rm ${DOCKER_NETWORK:+--network "$DOCKER_NETWORK"} --add-host=host.docker.internal:host-gateway \
-  -v "${WORKDIR:-$(cd "$OUT" && pwd)}:/zap/wrk:rw" "$IMAGE" zap.sh -cmd -autorun /zap/wrk/plan.yaml
+  -v "${WORKDIR:-$(cd "$OUT" && pwd)}:/zap/wrk:rw" "$IMAGE" zap.sh -cmd -port 8090 -autorun /zap/wrk/plan.yaml
