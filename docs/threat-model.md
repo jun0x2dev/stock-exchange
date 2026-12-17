@@ -74,7 +74,7 @@ STRIDE 항목마다 무엇으로 막았고, 막히는 것을 어떻게 확인했
 
 ## 범위 밖과 남은 일
 
-- TLS: 로컬 전용이라 HTTP로 실행한다. 세션 쿠키는 `Secure`라 운영에서는 HTTPS가 전제다.
+- TLS: 로컬 전용이라 HTTP로 실행한다. 세션 쿠키는 `Secure`라 운영에서는 HTTPS가 전제다. ZAP의 HTTP Only Site 경보는 이 이유로 위험도를 정보로 낮춰 남긴다.
 - 개인정보 컬럼 암호화와 키 교체: TOTP 비밀값만 암호화했다. 나머지는 3단계의 남은 작업이다.
 - 속도 제한의 한계(core 한 대 전제, 같은 공인 IP 사용자): [trade-off](trade-offs/2026-12-10-rate-limit.md).
 - 앱 서버와 DB를 모두 장악한 공격자는 감사 로그 키와 DB 밖 기록까지 바꿀 수 있다([감사 로그](domain/audit/README.md)).

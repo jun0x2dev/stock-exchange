@@ -22,6 +22,12 @@ jobs:
         matchType: req_header
         matchString: X-XSRF-TOKEN
         replacementString: "@XSRF@"
+  # TLS는 로컬 전용이라 범위 밖으로 정했다(docs/threat-model.md). 경보는 지우지 않고 '정보'로 낮춰 보고서에 남긴다.
+  - type: alertFilter
+    alertFilters:
+      - ruleId: 10106
+        ruleName: HTTP Only Site
+        newRisk: Info
   # 화면이 fetch로 부르는 API는 스파이더가 찾지 못하므로 직접 알려 준다.
   - type: requestor
     requests:
