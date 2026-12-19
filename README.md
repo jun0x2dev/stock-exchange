@@ -314,3 +314,4 @@ await fetch('http://localhost:8080/api/v1/orders', {
 ## 기록
 
 설계 의사결정과 트러블슈팅은 docs/*에 연재합니다.
+
