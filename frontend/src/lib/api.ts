@@ -52,6 +52,8 @@ export interface FdsAlert {
 export interface ApiKey { keyId: string; createdAt: string; revokedAt: string | null }
 export interface IssuedApiKey { keyId: string; secret: string }
 export interface TotpEnrollment { secret: string; otpauthUri: string }
+/** 연락처는 서버가 가린 값만 준다(예: 010-****-1234). */
+export interface Profile { loginId: string; maskedPhone: string | null }
 export interface Page<T> { items: T[]; nextCursor: number | null }
 export interface PlaceOrder {
   accountId: number; symbol: string; side: Side; orderType: OrderType; price?: number; quantity: number
@@ -152,6 +154,11 @@ export const api = {
   verifyAudit: () => request<AuditVerification>('/admin/audit/verification'),
   apiKeys: () => request<ApiKey[]>('/api-keys'),
   issueApiKey: (totpCode: string) => request<IssuedApiKey>('/api-keys', { method: 'POST', headers: { 'X-Totp-Code': totpCode } }),
+  profile: () => request<Profile>('/profile'),
+  changePhone: (phone: string) =>
+    request<Profile>('/profile/phone', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }),
+    }),
   totp: () => request<{ enrolled: boolean }>('/totp'),
   enrollTotp: () => request<TotpEnrollment>('/totp', { method: 'POST' }),
   confirmTotp: (code: string) =>

@@ -6,7 +6,7 @@ import { useToast } from '../components/Toast'
 import { api, ApiError, type IssuedApiKey, type Ledger } from '../lib/api'
 import { useAttempt } from '../lib/attempt'
 import { digits, moment, num, percent, signed, trend } from '../lib/format'
-import { useAccount, useApiKeys, useLedgers, usePositions, useTotp } from '../lib/queries'
+import { useAccount, useApiKeys, useLedgers, usePositions, useProfile, useTotp } from '../lib/queries'
 import styles from './AccountPage.module.css'
 
 const LEDGER_LABEL: Record<Ledger['type'], string> = {
@@ -44,6 +44,7 @@ export function AccountPage() {
         <div className={styles.scroll}><Positions accountId={account.accountId} /></div>
       </section>
       <Ledgers accountId={account.accountId} />
+      <ProfileSection />
       <ApiKeys />
     </main>
   )
@@ -113,6 +114,47 @@ function Ledgers({ accountId }: { accountId: number }) {
         </ul>
       )}
       {ledgers.hasNextPage && <button type="button" className="soft-button" disabled={ledgers.isFetchingNextPage} onClick={() => ledgers.fetchNextPage()}>더 보기</button>}
+    </section>
+  )
+}
+
+/** 내 정보. 연락처는 암호화해 저장하고, 화면에도 가린 값만 보여 준다. 가상 번호만 쓴다. */
+function ProfileSection() {
+  const profile = useProfile()
+  const client = useQueryClient()
+  const toast = useToast()
+  const [phone, setPhone] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  /** 연락처를 바꾼다. 입력칸은 바로 비워 화면에 번호가 남지 않게 한다. */
+  async function change(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      client.setQueryData(['profile'], await api.changePhone(phone))
+      setPhone('')
+      toast('연락처를 바꿨어요')
+    } catch (e) {
+      toast(e instanceof ApiError ? '휴대전화 번호 형식을 확인하세요.' : '바뀌었는지 확인하지 못했어요. 새로고침해 보세요.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={`panel ${styles.section} ${styles.keys}`}>
+      <h2>내 정보</h2>
+      <dl className={styles.facts}>
+        <div><dt>아이디</dt><dd>{profile.data?.loginId}</dd></div>
+        <div><dt>연락처</dt><dd aria-label="연락처">{profile.data?.maskedPhone ?? '등록하지 않았어요'}</dd></div>
+      </dl>
+      <form onSubmit={change} className={styles.inline}>
+        <label htmlFor="phone">새 연락처</label>
+        <input id="phone" className="field" inputMode="tel" autoComplete="off" placeholder="010-0000-0000"
+          maxLength={13} value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d-]/g, ''))} />
+        <button type="submit" className="soft-button" disabled={busy || phone.length < 10}>바꾸기</button>
+      </form>
+      <p className={styles.note}>연락처는 암호화해 저장하고, 화면과 응답에는 가운데를 가려서 보여 줘요.</p>
     </section>
   )
 }

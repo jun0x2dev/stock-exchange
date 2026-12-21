@@ -22,6 +22,12 @@
 .keys { display: flex; flex-direction: column; gap: 10px; }
 .keys h2 { margin: 0; }
 .note { font-size: 14px; color: var(--ink-3); }
+.facts { display: grid; gap: 6px; margin: 0; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; }
+.facts dt { color: var(--ink-3); font-size: 14px; }
+.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.inline input { flex: 1; min-width: 10em; }
 .keys code { font-size: 13px; overflow-wrap: anywhere; }
 .issued { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 2px solid var(--ink); background: var(--sunken); }
 .issued dl { display: grid; gap: 6px; }
