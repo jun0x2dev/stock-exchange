@@ -155,8 +155,8 @@ public class TotpServiceImpl implements TotpService {
 		}
 	}
 
-	// 암호문을 이 사용자의 TOTP 비밀값으로만 쓰이게 묶는다.
-	private static String purpose(long userId) {
+	/** 암호문을 이 사용자의 TOTP 비밀값으로만 쓰이게 묶는다. 키 교체 작업도 같은 값을 쓴다. */
+	public static String purpose(long userId) {
 		return "totp:" + userId;
 	}
 }

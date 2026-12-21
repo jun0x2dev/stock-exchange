@@ -11,6 +11,29 @@ import com.exchange.domain.user.entity.User;
 /** 사용자 저장소. */
 public interface UserRepository extends JpaRepository<User, Long> {
 
+	/** 암호화한 연락처와 그 키의 버전. */
+	interface StoredPhone {
+
+		/** 암호문. */
+		byte[] getPhoneEnc();
+
+		/** 암호화한 키의 버전. */
+		int getPhoneKeyVersion();
+	}
+
+	/** 사용자의 암호화한 연락처. 등록하지 않았으면 비어 있다. */
+	@Query(nativeQuery = true, value = """
+		SELECT phone_enc AS phoneEnc, phone_key_version AS phoneKeyVersion FROM users
+		 WHERE user_id = :userId AND phone_enc IS NOT NULL
+		""")
+	Optional<StoredPhone> findPhone(long userId);
+
+	/** 연락처를 바꾼다. 엔티티로 저장하면 앱 계정에 권한이 없는 컬럼까지 UPDATE하므로 이 두 컬럼만 바꾼다. */
+	@Modifying
+	@Query(nativeQuery = true,
+		value = "UPDATE users SET phone_enc = :phoneEnc, phone_key_version = :keyVersion WHERE user_id = :userId")
+	int updatePhone(long userId, byte[] phoneEnc, int keyVersion);
+
 	/** 로그인 아이디로 찾는다. */
 	Optional<User> findByLoginId(String loginId);
 

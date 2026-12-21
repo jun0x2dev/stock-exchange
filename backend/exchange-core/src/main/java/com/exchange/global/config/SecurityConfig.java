@@ -71,6 +71,7 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/v1/admin/reconciliations", "/api/v1/admin/reconciliations/*")
 					.hasAnyRole("OPERATOR", "APPROVER", "AUDITOR")
 				.requestMatchers(HttpMethod.GET, "/api/v1/admin/fds-alerts").hasAnyRole("OPERATOR", "APPROVER", "AUDITOR")
+				.requestMatchers(HttpMethod.GET, "/api/v1/admin/data-keys").hasAnyRole("OPERATOR", "AUDITOR")
 				.requestMatchers("/api/v1/admin/**").denyAll()
 				.requestMatchers("/api/v1/api-keys", "/api/v1/api-keys/**").hasRole("CUSTOMER")
 				.anyRequest().authenticated())

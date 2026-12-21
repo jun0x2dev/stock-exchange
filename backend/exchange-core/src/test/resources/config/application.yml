@@ -3,10 +3,12 @@ exchange:
   db:
     app-password: test-test-test-test
   data-key:
-    keys: "1:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA="
+    # 키 교체 시험에서 버전 2로 옮긴 값도 읽도록 두 버전을 둔다. 현재 버전은 1이다.
+    keys: "1:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA=,2:EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEA="
   api-key:
     secret: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
   audit:
-    key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    # 키 교체 시험에서 버전 2로 이은 칸도 검증하도록 두 버전을 둔다. 현재 버전은 1이다.
+    keys: "1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,2:DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA="
     # DB마다 따로 남겨야 하므로 기본은 남기지 않는다.
     anchor-file: ""

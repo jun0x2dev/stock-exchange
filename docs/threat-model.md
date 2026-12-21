@@ -9,7 +9,7 @@ STRIDE 항목마다 무엇으로 막았고, 막히는 것을 어떻게 확인했
 | 위장 (Spoofing) | 계정 탈취, 무차별 로그인, 세션 탈취 | Argon2id, 계정별 실패 잠금, IP별 실패 제한, 세션 고정 방어, 고위험 작업 TOTP | `AccessControlTest`, `SessionHttpTest`, `RateLimitTest`, `TotpTest` |
 | 변조 (Tampering) | 주문 가격 조작, 요청 재전송, 원장 직접 수정 | API 키 HMAC 서명·nonce, CSRF 토큰, 원장 INSERT 전용 권한, 감사 로그 해시 체인, 대사 | `ApiKeyTest`, `DatabaseRoleTest`, `AuditChainTest`, `ReconciliationTest`, [감사 로그 변조 실험](experiments/2026-11-25-audit-tampering.md) |
 | 부인 (Repudiation) | "내가 낸 주문이 아니다" | 서버가 채우는 행위자·IP·시각의 감사 로그, 성공과 실패 모두 기록, 해시 체인 | `OrderTraceTest`, `TradingTest`(시각은 DB가 채움) |
-| 정보 노출 (Information disclosure) | 남의 계좌 조회(IDOR), 오류 메시지 속 내부 정보, DB 유출 | 모든 접근에서 소유자 확인, 공통 오류 응답, TOTP 비밀값 암호화, 조회용 DB 역할의 컬럼 제한 | `AccessControlTest`, `RealtimeTest`, `TotpTest`, `DatabaseRoleTest`, OWASP ZAP |
+| 정보 노출 (Information disclosure) | 남의 계좌 조회(IDOR), 오류 메시지 속 내부 정보, DB 유출 | 모든 접근에서 소유자 확인, 공통 오류 응답, 개인정보·TOTP 비밀값 암호화와 마스킹, 키 교체, 조회용 DB 역할의 컬럼 제한 | `AccessControlTest`, `RealtimeTest`, `PersonalDataTest`, `TotpTest`, `DataKeyRotationTest`, `DatabaseRoleTest`, OWASP ZAP |
 | 서비스 거부 (Denial of service) | 주문 폭주, 연결 폭주 | 사용자별 주문 속도 제한, 사용자별 실시간 연결 수 제한, API 키 요청 본문 크기 제한(64KB) | `RateLimitTest`, `RealtimeTest` |
 | 권한 상승 (Elevation of privilege) | 고객의 관리 기능 사용, 운영자의 자기 승인 | 역할별 경로 권한, 요청자·승인자 분리와 DB `CHECK`, 앱 DB 계정의 권한 최소화 | `AdjustmentTest`, `ApiKeyTest`, `ReconciliationTest`, `DatabaseRoleTest` |
 
@@ -54,7 +54,9 @@ STRIDE 항목마다 무엇으로 막았고, 막히는 것을 어떻게 확인했
 | API 키로 남의 계좌 접근 | 404 | `ApiKeyTest` 서명이 틀리면… |
 | 실시간 연결로 남의 주문 알림 받기 | 받지 않는다 | `RealtimeTest` 내 주문이 바뀌면… |
 | 잘못된 요청으로 내부 정보 끌어내기 | 공통 오류 응답, 입력값을 되돌려 주지 않음 | `AccessControlTest` 잘못된 요청은 400으로…, `SessionHttpTest` 이름 없는 쿼리 파라미터는… |
-| DB 백업·조회 계정 유출 | 비밀번호는 Argon2id, TOTP 비밀값은 AES-256-GCM, 조회용 역할은 해시·암호문 컬럼을 볼 수 없음 | `TotpTest`, `DatabaseRoleTest` |
+| DB 백업·조회 계정 유출 | 비밀번호는 Argon2id, 연락처와 TOTP 비밀값은 AES-256-GCM(행마다 주인에 묶음), 조회용 역할은 해시·암호문 컬럼을 볼 수 없음 | `PersonalDataTest`, `TotpTest`, `DatabaseRoleTest` |
+| 응답·로그로 개인정보 끌어내기 | 연락처는 가린 값만 응답, 로그·감사 로그에 남기지 않음, API 키로는 내 정보 접근 불가 | `PersonalDataTest` |
+| 키 유출 뒤 교체 | 데이터 키는 작업자가 새 키로 옮기고, 옛 키를 일찍 지우면 기동 거부. 감사 로그는 칸마다 키 버전을 남겨 교체 뒤에도 검증 | `DataKeyRotationTest`, `AuditKeyRotationTest` |
 
 ### 서비스 거부
 
@@ -75,6 +77,6 @@ STRIDE 항목마다 무엇으로 막았고, 막히는 것을 어떻게 확인했
 ## 범위 밖과 남은 일
 
 - TLS: 로컬 전용이라 HTTP로 실행한다. 세션 쿠키는 `Secure`라 운영에서는 HTTPS가 전제다. ZAP의 HTTP Only Site 경보는 이 이유로 위험도를 정보로 낮춰 남긴다.
-- 개인정보 컬럼 암호화와 키 교체: TOTP 비밀값만 암호화했다. 나머지는 3단계의 남은 작업이다.
+- 키 보관: 키는 환경 변수로 주입한다. 운영이라면 KMS·HSM과 봉투 암호화를 쓴다([trade-off](trade-offs/2026-12-21-key-rotation.md)).
 - 속도 제한의 한계(core 한 대 전제, 같은 공인 IP 사용자): [trade-off](trade-offs/2026-12-10-rate-limit.md).
 - 앱 서버와 DB를 모두 장악한 공격자는 감사 로그 키와 DB 밖 기록까지 바꿀 수 있다([감사 로그](domain/audit/README.md)).

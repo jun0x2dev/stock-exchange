@@ -69,9 +69,10 @@ public class AuditChainServiceImpl implements AuditChainService {
 		Optional<AuditChain> last = chainRepository.findFirstByOrderByChainSeqDesc();
 		long seq = last.map(AuditChain::getChainSeq).orElse(0L);
 		String hash = last.map(AuditChain::getHash).orElse(AuditHasher.GENESIS);
+		int version = hasher.currentVersion();
 		for (AuditLog entry : pending) {
-			String next = hasher.hash(hash, entry);
-			chainRepository.save(AuditChain.of(++seq, entry.getAuditId(), hash, next));
+			String next = hasher.hash(version, hash, entry);
+			chainRepository.save(AuditChain.of(++seq, entry.getAuditId(), hash, next, version));
 			hash = next;
 		}
 		chainRepository.deletePending(pending.stream().map(AuditLog::getAuditId).toList());
@@ -120,7 +121,10 @@ public class AuditChainServiceImpl implements AuditChainService {
 				}
 				if (link.log() == null) {
 					add(problems, "감사 로그 " + chain.getAuditId() + "이 지워짐");
-				} else if (!hasher.hash(chain.getPrevHash(), link.log()).equals(chain.getHash())) {
+				} else if (!hasher.hasKey(chain.getKeyVersion())) {
+					// 옛 키를 너무 일찍 지웠거나 버전이 조작됐다. 어느 쪽이든 이 칸은 믿을 수 없다.
+					add(problems, "체인 " + chain.getChainSeq() + "의 키 버전 " + chain.getKeyVersion() + "이 없어 검증할 수 없음");
+				} else if (!hasher.hash(chain.getKeyVersion(), chain.getPrevHash(), link.log()).equals(chain.getHash())) {
 					add(problems, "감사 로그 " + chain.getAuditId() + "의 내용이 기록 당시와 다름");
 				}
 				seq = chain.getChainSeq();

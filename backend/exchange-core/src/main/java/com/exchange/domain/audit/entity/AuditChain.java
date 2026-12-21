@@ -23,13 +23,17 @@ public class AuditChain implements Persistable<Long> {
 
 	private String hash;
 
+	/** 이 칸의 해시를 만든 감사 로그 키의 버전. */
+	private int keyVersion;
+
 	/** 앞 칸에 이어지는 칸을 만든다. */
-	public static AuditChain of(long chainSeq, long auditId, String prevHash, String hash) {
+	public static AuditChain of(long chainSeq, long auditId, String prevHash, String hash, int keyVersion) {
 		AuditChain chain = new AuditChain();
 		chain.chainSeq = chainSeq;
 		chain.auditId = auditId;
 		chain.prevHash = prevHash;
 		chain.hash = hash;
+		chain.keyVersion = keyVersion;
 		return chain;
 	}
 
