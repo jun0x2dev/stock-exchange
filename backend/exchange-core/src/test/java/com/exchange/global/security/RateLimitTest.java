@@ -12,6 +12,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.exchange.IntegrationTest;
@@ -53,13 +54,24 @@ class RateLimitTest extends IntegrationTest {
 		long start = System.nanoTime();
 		int allowed = 0;
 		int limited = 0;
+		// 허용 다음에 처음 막힌 횟수. 요청 사이에 토큰이 다시 차면 막힘이 끊겼다 이어지므로 실행 속도에 따라 1보다 클 수 있다.
+		int denialRuns = 0;
+		boolean previousAllowed = true;
+		MvcResult denied = null;
 		for (int i = 0; i < 60; i++) {
-			int status = cancel(flooder).andReturn().getResponse().getStatus();
+			MvcResult result = cancel(flooder).andReturn();
+			int status = result.getResponse().getStatus();
 			if (status == 429) {
+				if (previousAllowed) {
+					denialRuns++;
+				}
+				denied = result;
 				limited++;
+				previousAllowed = false;
 			} else {
 				assertThat(status).isEqualTo(404);
 				allowed++;
+				previousAllowed = true;
 			}
 		}
 		double seconds = (System.nanoTime() - start) / 1e9;
@@ -67,14 +79,14 @@ class RateLimitTest extends IntegrationTest {
 		// 처음 20건과, 보내는 동안 다시 찬 만큼만 받는다.
 		assertThat(allowed).isBetween(RateLimitFilter.ORDER_BURST,
 			RateLimitFilter.ORDER_BURST + (int) Math.ceil(seconds * RateLimitFilter.ORDERS_PER_SECOND) + 1);
-		cancel(flooder).andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.error.code").value("ORDER_RATE_LIMITED"))
-			.andExpect(result -> assertThat(result.getResponse().getHeader("Retry-After")).isEqualTo("1"));
+		assertThat(denied.getResponse().getHeader("Retry-After")).isEqualTo("1");
+		assertThat(denied.getResponse().getContentAsString()).contains("ORDER_RATE_LIMITED");
 		cancel(other).andExpect(status().isNotFound());
 		// 연속으로 막힌 요청은 첫 번째만 감사 로그에 남긴다.
 		assertThat(jdbc.queryForObject("""
 			SELECT count(*) FROM audit_log a JOIN users u ON u.user_id = a.user_id
 			 WHERE a.result = 'ORDER_RATE_LIMITED' AND u.login_id = ?
-			""", Integer.class, flooder.getAttribute("loginId"))).isOne();
+			""", Integer.class, flooder.getAttribute("loginId"))).isEqualTo(denialRuns);
 
 		Thread.sleep(300);
 		cancel(flooder).andExpect(status().isNotFound());
