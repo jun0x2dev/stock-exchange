@@ -4,6 +4,10 @@ on:
   push:
     branches: [main, develop]
   pull_request:
+  # ZAP 능동 점검(dast)은 30분 가까이 걸려 푸시마다 돌리지 않고 매일 밤(한국 시간 03:00)과 수동으로만 돌린다.
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -80,6 +84,7 @@ jobs:
 
   # 이 실행에서만 쓰는 무작위 비밀값으로 전체를 띄우고, 로그인한 상태로 OWASP ZAP 능동 점검을 한다.
   dast:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:

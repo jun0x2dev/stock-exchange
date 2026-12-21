@@ -13,7 +13,7 @@ STRIDE 항목마다 무엇으로 막았고, 막히는 것을 어떻게 확인했
 | 서비스 거부 (Denial of service) | 주문 폭주, 연결 폭주 | 사용자별 주문 속도 제한, 사용자별 실시간 연결 수 제한, API 키 요청 본문 크기 제한(64KB) | `RateLimitTest`, `RealtimeTest` |
 | 권한 상승 (Elevation of privilege) | 고객의 관리 기능 사용, 운영자의 자기 승인 | 역할별 경로 권한, 요청자·승인자 분리와 DB `CHECK`, 앱 DB 계정의 권한 최소화 | `AdjustmentTest`, `ApiKeyTest`, `ReconciliationTest`, `DatabaseRoleTest` |
 
-동적 점검: OWASP ZAP으로 로그인한 상태에서 화면과 API를 능동 점검한다. CI의 `dast` 작업이 매번 실행하고, 위험도 중간 이상 경보나 처리하지 못한 예외가 있으면 실패한다([실행 기록](experiments/2026-12-10-zap-scan.md)).
+동적 점검: OWASP ZAP으로 로그인한 상태에서 화면과 API를 능동 점검한다. CI의 `dast` 작업이 매일 밤과 수동 실행 때 돌고(약 30분이라 푸시마다 돌리지 않는다), 위험도 중간 이상 경보나 처리하지 못한 예외가 있으면 실패한다([실행 기록](experiments/2026-12-10-zap-scan.md)).
 
 ## 항목별 공격과 결과
 
